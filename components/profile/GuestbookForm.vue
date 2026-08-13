@@ -57,7 +57,18 @@ defineExpose({ reset });
         min-height: 48px;
         border-radius: 12px;
     }
+
+    :deep(.q-field__bottom) {
+        color: rgba(0, 0, 0, 0.7);
+    }
 }
+
+.body--dark .guestbook-form {
+    :deep(.q-field__bottom) {
+        color: rgba(255, 255, 255, 0.7);
+    }
+}
+
 @media (max-width: 600px) {
     .guestbook-form {
         grid-template-columns: 1fr;

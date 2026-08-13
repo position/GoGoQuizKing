@@ -315,7 +315,6 @@ onMounted(loadProfile);
 .profile-avatar {
     flex: 0 0 auto;
     background: white;
-    border: 3px solid rgba(255, 255, 255, 0.35);
 }
 .profile-info h1 {
     margin: 0 0 9px;
