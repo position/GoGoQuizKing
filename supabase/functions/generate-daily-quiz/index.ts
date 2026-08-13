@@ -18,11 +18,22 @@ interface Question {
     hint: string;
 }
 
-interface DailyQuizSpec {
-    gradeLevel: number;
+type QuizDifficulty = 'seedling' | 'leaf' | 'tree' | 'king';
+
+interface DailyQuizBlueprint {
     category: string;
-    difficulty: 'seedling' | 'leaf' | 'tree' | 'king';
+    difficulty: QuizDifficulty;
     topic: string;
+    focusAreas?: string[];
+    questionMixes?: string[][];
+    avoidPatterns?: string[];
+}
+
+interface DailyQuizSpec extends DailyQuizBlueprint {
+    gradeLevel: number;
+    focus: string;
+    questionMix: string[];
+    avoidPatterns: string[];
     questionCount: number;
 }
 
@@ -51,7 +62,7 @@ const categoryDescriptions: Record<string, string> = {
     fun: '재미/오락',
 };
 
-const difficultyDescriptions: Record<DailyQuizSpec['difficulty'], string> = {
+const difficultyDescriptions: Record<QuizDifficulty, string> = {
     seedling: '1~2학년 수준의 매우 쉬운',
     leaf: '3~4학년 수준의 적당한',
     tree: '5~6학년 수준의 어려운',
@@ -73,10 +84,116 @@ class GeminiApiError extends Error {
     }
 }
 
-const dailyQuizBlueprints: Record<
-    number,
-    Array<Pick<DailyQuizSpec, 'category' | 'difficulty' | 'topic'>>
-> = {
+const categoryFocusAreas: Record<string, string[]> = {
+    korean: [
+        '짧은 글에서 핵심 단서 찾기',
+        '등장인물의 마음과 까닭 연결하기',
+        '문장 순서와 표현 의도 파악하기',
+        '낱말 뜻을 문맥 안에서 이해하기',
+    ],
+    math: [
+        '생활 장면 속 계산 전략 고르기',
+        '그림과 표를 보고 식 세우기',
+        '오답을 검산으로 찾아 고치기',
+        '규칙을 발견해 다음 값을 예측하기',
+    ],
+    social: [
+        '지도, 사진, 짧은 자료에서 정보 찾기',
+        '역사 사건의 원인과 결과 연결하기',
+        '지역과 세계의 생활 모습 비교하기',
+        '시민 참여 상황에서 알맞은 판단하기',
+    ],
+    science: [
+        '관찰 결과에서 공통점과 차이점 찾기',
+        '실험 조건과 결과를 연결하기',
+        '자연 현상을 생활 사례로 설명하기',
+        '자료를 보고 과학 개념 추론하기',
+    ],
+    english: [
+        '교실 물건 이름과 위치 표현',
+        '가족, 동물, 좋아하는 것 말하기',
+        '장소와 길 안내 표현 이해',
+        '하루 일과와 빈도 표현',
+        '짧은 대화에서 알맞은 응답 고르기',
+        '짧은 영어 글의 핵심 내용 찾기',
+    ],
+    general: [
+        '생활 속 안전 판단하기',
+        '시간표와 달력을 보고 계획 세우기',
+        '자료를 보고 근거 있는 선택하기',
+        '상황에 맞는 예절과 규칙 고르기',
+    ],
+    art: [
+        '색, 모양, 리듬의 표현 효과 찾기',
+        '작품 감상에서 느낌과 근거 연결하기',
+        '몸동작과 소리로 표현 방식 비교하기',
+        '생활 속 디자인 의도 파악하기',
+    ],
+    fun: [
+        '수수께끼 속 조건 정리하기',
+        '패턴과 규칙을 찾아 추론하기',
+        '상황 카드에서 가장 알맞은 선택 찾기',
+        '놀이 규칙을 읽고 결과 예측하기',
+    ],
+};
+
+const categoryQuestionMixes: Record<string, string[][]> = {
+    korean: [
+        ['낱말 뜻 이해', '문장 순서 배열', '인물 마음 추론', '중심 내용 찾기', 'OX 판단'],
+        ['짧은 글 읽기', '까닭 찾기', '표현 의도 고르기', '문맥 단서 찾기', '적절한 제목 고르기'],
+    ],
+    math: [
+        ['기초 계산', '문장제', '그림/표 해석', '검산', '규칙 찾기'],
+        ['개념 확인', '생활 적용', '오답 고르기', '단계별 추론', 'OX 판단'],
+    ],
+    social: [
+        ['자료 읽기', '비교하기', '원인과 결과', '상황 판단', 'OX 판단'],
+        ['지도/표 해석', '용어 이해', '사례 연결', '역할 고르기', '근거 찾기'],
+    ],
+    science: [
+        ['관찰 결과 해석', '개념 확인', '실험 조건 판단', '생활 사례 적용', 'OX 판단'],
+        ['분류하기', '원인 추론', '자료 해석', '안전한 실험 방법', '알맞은 설명 고르기'],
+    ],
+    english: [
+        ['단어 의미 연결', '짧은 대화 응답', '상황에 맞는 표현', '문장 뜻 이해', 'OX 판단'],
+        [
+            '듣기 상황 가정',
+            '표지판/메모 읽기',
+            '어순 감각',
+            '질문과 대답 연결',
+            '짧은 글 핵심 찾기',
+        ],
+    ],
+    general: [
+        ['상황 판단', '자료 읽기', '규칙 적용', '생활 문제 해결', 'OX 판단'],
+        ['순서 정하기', '원인 찾기', '알맞은 선택', '근거 비교', '짧은 사례 이해'],
+    ],
+    art: [
+        ['색과 모양 이해', '작품 감상', '표현 의도 찾기', '생활 속 예술', 'OX 판단'],
+        ['리듬/동작 비교', '재료와 기법', '느낌과 근거 연결', '상황 표현 고르기', '감상 태도'],
+    ],
+    fun: [
+        ['수수께끼', '패턴 찾기', '조건 추론', '규칙 적용', 'OX 판단'],
+        ['짧은 이야기 퍼즐', '선택지 비교', '논리 단서 찾기', '다음 상황 예측', '생활 놀이 이해'],
+    ],
+};
+
+const categoryAvoidPatterns: Record<string, string[]> = {
+    english: [
+        '인사말 뜻만 반복해서 묻기',
+        '색깔 단어만 반복해서 묻기',
+        'Hello/Good morning/Red/Blue 중심의 단순 문제 반복',
+    ],
+    math: ['숫자만 바꾼 단순 계산 5문제', '같은 연산 유형만 반복'],
+    korean: ['낱말 뜻만 묻는 문제 반복', '본문 없는 중심 내용 문제'],
+    science: ['용어 뜻만 암기식으로 묻기', '관찰/실험 상황 없는 단순 정의 문제'],
+    social: ['연도나 이름만 암기식으로 묻기', '자료 없는 단순 지식 문제'],
+    general: ['상식 OX만 반복', '너무 뻔한 예절 문제 반복'],
+    art: ['색 이름만 묻는 문제 반복', '감상 근거 없는 느낌 문제'],
+    fun: ['정답이 말장난에만 의존하는 문제', '같은 패턴 퍼즐 반복'],
+};
+
+const dailyQuizBlueprints: Record<number, DailyQuizBlueprint[]> = {
     1: [
         { category: 'korean', difficulty: 'seedling', topic: '받침 있는 낱말 읽기' },
         { category: 'math', difficulty: 'seedling', topic: '10 이하의 덧셈과 뺄셈' },
@@ -761,8 +878,8 @@ function positiveModulo(value: number, divisor: number): number {
 function pickBlueprintForGrade(
     gradeLevel: number,
     seed: number,
-    predicate: (blueprint: Pick<DailyQuizSpec, 'category' | 'difficulty' | 'topic'>) => boolean,
-): Pick<DailyQuizSpec, 'category' | 'difficulty' | 'topic'> | undefined {
+    predicate: (blueprint: DailyQuizBlueprint) => boolean,
+): DailyQuizBlueprint | undefined {
     const candidates = dailyQuizBlueprints[gradeLevel].filter(predicate);
 
     if (candidates.length === 0) {
@@ -772,20 +889,57 @@ function pickBlueprintForGrade(
     return candidates[positiveModulo(seed, candidates.length)];
 }
 
+function pickFromList<T>(items: T[] | undefined, seed: number): T | undefined {
+    if (!items || items.length === 0) {
+        return undefined;
+    }
+
+    return items[positiveModulo(seed, items.length)];
+}
+
+function buildDailyQuizSpec(
+    blueprint: DailyQuizBlueprint,
+    gradeLevel: number,
+    seed: number,
+): DailyQuizSpec {
+    const focus =
+        pickFromList(blueprint.focusAreas, seed) ||
+        pickFromList(categoryFocusAreas[blueprint.category], seed + gradeLevel) ||
+        blueprint.topic;
+    const questionMix = pickFromList(blueprint.questionMixes, seed + 1) ||
+        pickFromList(categoryQuestionMixes[blueprint.category], seed + gradeLevel + 1) || [
+            '개념 확인',
+            '상황 적용',
+            '자료 해석',
+            '추론',
+            'OX 판단',
+        ];
+    const avoidPatterns = [
+        ...(categoryAvoidPatterns[blueprint.category] || []),
+        ...(blueprint.avoidPatterns || []),
+    ];
+
+    return {
+        ...blueprint,
+        gradeLevel,
+        focus,
+        questionMix,
+        avoidPatterns,
+        questionCount: DAILY_AI_QUESTION_COUNT,
+    };
+}
+
 function applyBlueprintToSpec(
     specs: DailyQuizSpec[],
     index: number,
-    blueprint: Pick<DailyQuizSpec, 'category' | 'difficulty' | 'topic'> | undefined,
+    blueprint: DailyQuizBlueprint | undefined,
+    seed = 0,
 ): void {
     if (!blueprint) {
         return;
     }
 
-    specs[index] = {
-        ...blueprint,
-        gradeLevel: specs[index].gradeLevel,
-        questionCount: DAILY_AI_QUESTION_COUNT,
-    };
+    specs[index] = buildDailyQuizSpec(blueprint, specs[index].gradeLevel, seed);
 }
 
 function getCategoryCounts(specs: DailyQuizSpec[]): Map<string, number> {
@@ -843,6 +997,7 @@ function rebalanceCategoryDiversity(specs: DailyQuizSpec[], hourlySeed: number) 
                     hourlySeed + index,
                     (blueprint) => blueprint.category === targetCategory,
                 ),
+                hourlySeed + index,
             );
         }
     }
@@ -876,6 +1031,7 @@ function ensureDifficultyCoverage(specs: DailyQuizSpec[], hourlySeed: number) {
                 hourlySeed + replaceIndex,
                 (blueprint) => blueprint.difficulty === difficulty,
             ),
+            hourlySeed + replaceIndex,
         );
     }
 }
@@ -911,6 +1067,7 @@ function enforceSingleKingDifficulty(specs: DailyQuizSpec[], hourlySeed: number)
                 hourlySeed,
                 (blueprint) => blueprint.difficulty === 'king',
             ),
+            hourlySeed + replaceIndex,
         );
         kingIndexes = [replaceIndex];
     }
@@ -934,6 +1091,7 @@ function enforceSingleKingDifficulty(specs: DailyQuizSpec[], hourlySeed: number)
                 hourlySeed + index,
                 (blueprint) => blueprint.difficulty !== 'king',
             ),
+            hourlySeed + index,
         );
     }
 }
@@ -971,6 +1129,7 @@ function ensureEnglishCategory(specs: DailyQuizSpec[], hourlySeed: number) {
                 blueprint.category === 'english' &&
                 (!alreadyHasKing || blueprint.difficulty !== 'king'),
         ),
+        hourlySeed + replaceIndex,
     );
 }
 
@@ -983,11 +1142,7 @@ function selectDailyAiSpecs(date: Date): DailyQuizSpec[] {
         const blueprints = dailyQuizBlueprints[gradeLevel];
         const blueprint = blueprints[(hourlySeed + gradeLevel * 2 + index) % blueprints.length];
 
-        return {
-            ...blueprint,
-            gradeLevel,
-            questionCount: DAILY_AI_QUESTION_COUNT,
-        };
+        return buildDailyQuizSpec(blueprint, gradeLevel, hourlySeed + index);
     });
 
     rebalanceCategoryDiversity(specs, hourlySeed);
@@ -1003,6 +1158,8 @@ function selectDailyAiSpecs(date: Date): DailyQuizSpec[] {
 function buildGeminiPrompt(spec: DailyQuizSpec, dateLabel: string, sequence: number): string {
     const categoryDesc = categoryDescriptions[spec.category] || spec.category;
     const difficultyDesc = difficultyDescriptions[spec.difficulty];
+    const questionMix = spec.questionMix.map((item, index) => `${index + 1}. ${item}`).join('\n');
+    const avoidPatterns = spec.avoidPatterns.map((item) => `- ${item}`).join('\n');
 
     return `당신은 한국 초등학생을 위한 교육용 퀴즈 생성 전문가입니다.
 오늘 날짜는 ${dateLabel}이고, 매시간 새롭게 공개되는 자동 퀴즈 ${sequence}번을 만들고 있습니다.
@@ -1012,9 +1169,16 @@ function buildGeminiPrompt(spec: DailyQuizSpec, dateLabel: string, sequence: num
 - 대상 학년: 초등학교 ${spec.gradeLevel}학년
 - 과목/카테고리: ${categoryDesc}
 - 주제: ${spec.topic}
+- 이번 회차 세부 소재: ${spec.focus}
 - 난이도: ${difficultyDesc}
 - 문제 수: ${spec.questionCount}개
 - 문제 유형: 객관식(multiple)과 OX(ox)를 섞어서 사용
+
+문제 구성 방식:
+${questionMix}
+
+피해야 할 반복 패턴:
+${avoidPatterns || '- 같은 제목과 같은 소재를 숫자만 바꿔 반복하기'}
 
 반드시 아래 JSON 형식만 반환하세요. 설명, 마크다운, 코드블록은 포함하지 마세요.
 {
@@ -1039,10 +1203,10 @@ function buildGeminiPrompt(spec: DailyQuizSpec, dateLabel: string, sequence: num
 5. 문제와 선택지는 서로 중복되지 않게 하세요.
 6. 정답이 모호하거나 논란이 있을 수 있는 문제는 만들지 마세요.
 7. 제목은 "즐거운 OO 놀이", "신나는 OO 퀴즈", "반짝반짝 OO"처럼 흔한 표현을 반복하지 말고, 오늘의 세부 소재가 드러나게 구체적으로 만드세요.
-8. 같은 과목이라도 이전 자동 퀴즈와 구별되도록 숫자 범위, 상황, 배경, 예시 소재를 바꿔 주세요.
-9. 영어 퀴즈라도 매번 인사/색깔만 반복하지 말고, 교실 물건, 가족, 위치, 하루 일과, 길 안내, 짧은 글 이해처럼 요청된 세부 주제에 맞춰 다르게 만드세요.
-10. 문제 5개 안에서도 단순 확인, 문장 이해, 상황 적용, 추론 문제를 섞어 주세요.
-11. 매시간 자동 생성 묶음에는 킹왕짱(king) 난이도 퀴즈가 정확히 1개, 영어 카테고리 퀴즈가 1개 이상 포함되도록 서버가 스펙을 배정합니다. 이 요청의 대상 학년, 과목, 주제, 난이도를 반드시 따르세요.`;
+8. 주제보다 세부 소재를 우선하여 문제 상황, 예시, 문장, 보기 구성을 다르게 만드세요.
+9. 문제 구성 방식 5개를 각각 반영해서 같은 유형의 문제만 반복하지 마세요.
+10. 영어 퀴즈라도 매번 인사/색깔만 반복하지 말고, 요청된 세부 소재와 문제 구성 방식에 맞춰 다르게 만드세요.
+11. 매시간 자동 생성 묶음에는 킹왕짱(king) 난이도 퀴즈가 정확히 1개, 영어 카테고리 퀴즈가 1개 이상 포함되도록 서버가 스펙을 배정합니다. 이 요청의 대상 학년, 과목, 주제, 세부 소재, 난이도를 반드시 따르세요.`;
 }
 
 function parseGeneratedQuiz(content: string): GeneratedQuiz {
