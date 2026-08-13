@@ -86,6 +86,8 @@ const dailyQuizBlueprints: Record<
         { category: 'korean', difficulty: 'leaf', topic: '짧은 이야기의 순서와 인물 마음' },
         { category: 'science', difficulty: 'leaf', topic: '우리 주변 물건의 재료와 쓰임' },
         { category: 'fun', difficulty: 'seedling', topic: '생활 속 관찰력과 규칙 찾기' },
+        { category: 'english', difficulty: 'seedling', topic: '교실 물건과 쉬운 영어 낱말' },
+        { category: 'art', difficulty: 'seedling', topic: '색과 모양으로 보는 미술 놀이' },
     ],
     2: [
         { category: 'math', difficulty: 'seedling', topic: '두 자리 수 계산과 시각 읽기' },
@@ -93,9 +95,11 @@ const dailyQuizBlueprints: Record<
         { category: 'korean', difficulty: 'seedling', topic: '문장 부호와 짧은 글 이해' },
         { category: 'science', difficulty: 'seedling', topic: '계절과 날씨 변화' },
         { category: 'english', difficulty: 'seedling', topic: '기초 영어 인사와 색깔 단어' },
+        { category: 'english', difficulty: 'leaf', topic: '가족, 동물, 좋아하는 것 말하기' },
         { category: 'general', difficulty: 'leaf', topic: '달력, 시간, 생활 계획 세우기' },
         { category: 'science', difficulty: 'leaf', topic: '물의 상태와 생활 속 변화' },
         { category: 'korean', difficulty: 'leaf', topic: '원인과 결과가 드러난 문장 읽기' },
+        { category: 'art', difficulty: 'seedling', topic: '리듬과 몸동작으로 표현하기' },
     ],
     3: [
         { category: 'math', difficulty: 'seedling', topic: '곱셈구구와 간단한 나눗셈' },
@@ -105,7 +109,9 @@ const dailyQuizBlueprints: Record<
         { category: 'science', difficulty: 'leaf', topic: '물질의 상태와 변화' },
         { category: 'korean', difficulty: 'leaf', topic: '중심 문장 찾기' },
         { category: 'english', difficulty: 'seedling', topic: '알파벳 소리와 쉬운 단어' },
+        { category: 'english', difficulty: 'leaf', topic: '장소와 위치를 묻고 답하기' },
         { category: 'social', difficulty: 'tree', topic: '고장의 문제 해결과 참여' },
+        { category: 'general', difficulty: 'tree', topic: '정보 찾기와 생활 속 판단' },
     ],
     4: [
         { category: 'math', difficulty: 'seedling', topic: '큰 수와 어림하기' },
@@ -116,6 +122,8 @@ const dailyQuizBlueprints: Record<
         { category: 'english', difficulty: 'leaf', topic: '일상생활 영어 표현' },
         { category: 'science', difficulty: 'tree', topic: '화산과 지진, 지층과 화석' },
         { category: 'korean', difficulty: 'seedling', topic: '글쓴이의 생각과 까닭 찾기' },
+        { category: 'english', difficulty: 'tree', topic: '하루 일과와 빈도 표현' },
+        { category: 'fun', difficulty: 'leaf', topic: '수수께끼와 논리 퍼즐' },
     ],
     5: [
         { category: 'math', difficulty: 'leaf', topic: '약수와 배수의 기본 개념' },
@@ -126,17 +134,21 @@ const dailyQuizBlueprints: Record<
         { category: 'korean', difficulty: 'tree', topic: '글의 주장과 근거 파악' },
         { category: 'english', difficulty: 'leaf', topic: '비교 표현과 짧은 대화 이해' },
         { category: 'science', difficulty: 'leaf', topic: '생물의 구조와 기능 기초' },
+        { category: 'english', difficulty: 'tree', topic: '길 안내와 이유 설명하기' },
+        { category: 'art', difficulty: 'tree', topic: '작품 감상과 표현 의도 추론' },
     ],
     6: [
         { category: 'math', difficulty: 'leaf', topic: '비와 비율의 기본 의미' },
         { category: 'math', difficulty: 'tree', topic: '비와 비율, 백분율' },
         { category: 'math', difficulty: 'king', topic: '속력, 비례식, 백분율 응용' },
         { category: 'english', difficulty: 'tree', topic: '과거형과 미래 표현' },
+        { category: 'english', difficulty: 'king', topic: '조건에 맞는 짧은 영어 글 이해' },
         { category: 'science', difficulty: 'tree', topic: '전기 회로와 에너지' },
         { category: 'social', difficulty: 'tree', topic: '민주주의와 세계 여러 나라' },
         { category: 'korean', difficulty: 'leaf', topic: '문학 작품의 표현과 분위기' },
         { category: 'science', difficulty: 'king', topic: '기체, 연소, 에너지 전환 심화' },
         { category: 'social', difficulty: 'leaf', topic: '세계 지리와 문화 비교' },
+        { category: 'general', difficulty: 'king', topic: '자료 해석과 근거 있는 의사결정' },
     ],
 };
 
@@ -742,6 +754,226 @@ function formatKoreanDate(date: Date): string {
     return new Intl.DateTimeFormat('ko-KR', { timeZone: KOREA_TIME_ZONE }).format(date);
 }
 
+function positiveModulo(value: number, divisor: number): number {
+    return ((value % divisor) + divisor) % divisor;
+}
+
+function pickBlueprintForGrade(
+    gradeLevel: number,
+    seed: number,
+    predicate: (blueprint: Pick<DailyQuizSpec, 'category' | 'difficulty' | 'topic'>) => boolean,
+): Pick<DailyQuizSpec, 'category' | 'difficulty' | 'topic'> | undefined {
+    const candidates = dailyQuizBlueprints[gradeLevel].filter(predicate);
+
+    if (candidates.length === 0) {
+        return undefined;
+    }
+
+    return candidates[positiveModulo(seed, candidates.length)];
+}
+
+function applyBlueprintToSpec(
+    specs: DailyQuizSpec[],
+    index: number,
+    blueprint: Pick<DailyQuizSpec, 'category' | 'difficulty' | 'topic'> | undefined,
+): void {
+    if (!blueprint) {
+        return;
+    }
+
+    specs[index] = {
+        ...blueprint,
+        gradeLevel: specs[index].gradeLevel,
+        questionCount: DAILY_AI_QUESTION_COUNT,
+    };
+}
+
+function getCategoryCounts(specs: DailyQuizSpec[]): Map<string, number> {
+    const counts = new Map<string, number>();
+
+    for (const spec of specs) {
+        counts.set(spec.category, (counts.get(spec.category) || 0) + 1);
+    }
+
+    return counts;
+}
+
+function rebalanceCategoryDiversity(specs: DailyQuizSpec[], hourlySeed: number) {
+    const maxPerCategory = 2;
+    const preferredCategories = [
+        'korean',
+        'math',
+        'science',
+        'social',
+        'english',
+        'general',
+        'art',
+        'fun',
+    ];
+    const counts = getCategoryCounts(specs);
+
+    for (const [category, count] of counts.entries()) {
+        if (count <= maxPerCategory) {
+            continue;
+        }
+
+        const duplicateIndexes = specs
+            .map((spec, index) => (spec.category === category ? index : -1))
+            .filter((index) => index >= 0)
+            .slice(maxPerCategory);
+
+        for (const index of duplicateIndexes) {
+            const targetCategory = preferredCategories.find(
+                (candidate) =>
+                    (getCategoryCounts(specs).get(candidate) || 0) < maxPerCategory &&
+                    dailyQuizBlueprints[specs[index].gradeLevel].some(
+                        (blueprint) => blueprint.category === candidate,
+                    ),
+            );
+
+            if (!targetCategory) {
+                continue;
+            }
+
+            applyBlueprintToSpec(
+                specs,
+                index,
+                pickBlueprintForGrade(
+                    specs[index].gradeLevel,
+                    hourlySeed + index,
+                    (blueprint) => blueprint.category === targetCategory,
+                ),
+            );
+        }
+    }
+}
+
+function ensureDifficultyCoverage(specs: DailyQuizSpec[], hourlySeed: number) {
+    const requiredDifficulties: DailyQuizSpec['difficulty'][] = ['seedling', 'leaf', 'tree'];
+
+    for (const difficulty of requiredDifficulties) {
+        if (specs.some((spec) => spec.difficulty === difficulty)) {
+            continue;
+        }
+
+        const replaceIndex = specs.findIndex(
+            (spec) =>
+                spec.difficulty !== 'king' &&
+                dailyQuizBlueprints[spec.gradeLevel].some(
+                    (blueprint) => blueprint.difficulty === difficulty,
+                ),
+        );
+
+        if (replaceIndex < 0) {
+            continue;
+        }
+
+        applyBlueprintToSpec(
+            specs,
+            replaceIndex,
+            pickBlueprintForGrade(
+                specs[replaceIndex].gradeLevel,
+                hourlySeed + replaceIndex,
+                (blueprint) => blueprint.difficulty === difficulty,
+            ),
+        );
+    }
+}
+
+function enforceSingleKingDifficulty(specs: DailyQuizSpec[], hourlySeed: number) {
+    let kingIndexes = specs
+        .map((spec, index) => (spec.difficulty === 'king' ? index : -1))
+        .filter((index) => index >= 0);
+
+    if (kingIndexes.length === 0) {
+        const kingCapableIndexes = specs
+            .map((spec, index) =>
+                dailyQuizBlueprints[spec.gradeLevel].some(
+                    (blueprint) => blueprint.difficulty === 'king',
+                )
+                    ? index
+                    : -1,
+            )
+            .filter((index) => index >= 0);
+
+        if (kingCapableIndexes.length === 0) {
+            return;
+        }
+
+        const replaceIndex =
+            kingCapableIndexes[positiveModulo(hourlySeed, kingCapableIndexes.length)];
+
+        applyBlueprintToSpec(
+            specs,
+            replaceIndex,
+            pickBlueprintForGrade(
+                specs[replaceIndex].gradeLevel,
+                hourlySeed,
+                (blueprint) => blueprint.difficulty === 'king',
+            ),
+        );
+        kingIndexes = [replaceIndex];
+    }
+
+    if (kingIndexes.length <= 1) {
+        return;
+    }
+
+    const keepKingIndex = kingIndexes[positiveModulo(hourlySeed, kingIndexes.length)];
+
+    for (const index of kingIndexes) {
+        if (index === keepKingIndex) {
+            continue;
+        }
+
+        applyBlueprintToSpec(
+            specs,
+            index,
+            pickBlueprintForGrade(
+                specs[index].gradeLevel,
+                hourlySeed + index,
+                (blueprint) => blueprint.difficulty !== 'king',
+            ),
+        );
+    }
+}
+
+function ensureEnglishCategory(specs: DailyQuizSpec[], hourlySeed: number) {
+    if (specs.some((spec) => spec.category === 'english')) {
+        return;
+    }
+
+    const englishCapableIndexes = specs
+        .map((spec, index) =>
+            dailyQuizBlueprints[spec.gradeLevel].some(
+                (blueprint) => blueprint.category === 'english',
+            )
+                ? index
+                : -1,
+        )
+        .filter((index) => index >= 0 && specs[index].difficulty !== 'king');
+
+    if (englishCapableIndexes.length === 0) {
+        return;
+    }
+
+    const replaceIndex =
+        englishCapableIndexes[positiveModulo(hourlySeed, englishCapableIndexes.length)];
+    const alreadyHasKing = specs.some((spec) => spec.difficulty === 'king');
+
+    applyBlueprintToSpec(
+        specs,
+        replaceIndex,
+        pickBlueprintForGrade(
+            specs[replaceIndex].gradeLevel,
+            hourlySeed + replaceIndex,
+            (blueprint) =>
+                blueprint.category === 'english' &&
+                (!alreadyHasKing || blueprint.difficulty !== 'king'),
+        ),
+    );
+}
+
 function selectDailyAiSpecs(date: Date): DailyQuizSpec[] {
     const dayOfYear = getDayOfYear(date);
     const hour = getKoreanHour(date);
@@ -758,60 +990,12 @@ function selectDailyAiSpecs(date: Date): DailyQuizSpec[] {
         };
     });
 
-    let kingIndexes = specs
-        .map((spec, index) => (spec.difficulty === 'king' ? index : -1))
-        .filter((index) => index >= 0);
-
-    if (kingIndexes.length === 0) {
-        const gradeLevel = 6;
-        const kingBlueprints = dailyQuizBlueprints[gradeLevel].filter(
-            (blueprint) => blueprint.difficulty === 'king',
-        );
-        const blueprint = kingBlueprints[hourlySeed % kingBlueprints.length];
-
-        specs[gradeLevel - 1] = {
-            ...blueprint,
-            gradeLevel,
-            questionCount: DAILY_AI_QUESTION_COUNT,
-        };
-        kingIndexes = [gradeLevel - 1];
-    }
-
-    if (kingIndexes.length > 1) {
-        const keepKingIndex = kingIndexes[hourlySeed % kingIndexes.length];
-
-        for (const index of kingIndexes) {
-            if (index === keepKingIndex) {
-                continue;
-            }
-
-            const gradeLevel = specs[index].gradeLevel;
-            const nonKingBlueprints = dailyQuizBlueprints[gradeLevel].filter(
-                (blueprint) => blueprint.difficulty !== 'king',
-            );
-            const blueprint = nonKingBlueprints[hourlySeed % nonKingBlueprints.length];
-
-            specs[index] = {
-                ...blueprint,
-                gradeLevel,
-                questionCount: DAILY_AI_QUESTION_COUNT,
-            };
-        }
-    }
-
-    if (!specs.some((spec) => spec.category === 'english')) {
-        const gradeLevel = 2;
-        const englishBlueprints = dailyQuizBlueprints[gradeLevel].filter(
-            (blueprint) => blueprint.category === 'english',
-        );
-        const blueprint = englishBlueprints[hourlySeed % englishBlueprints.length];
-
-        specs[gradeLevel - 1] = {
-            ...blueprint,
-            gradeLevel,
-            questionCount: DAILY_AI_QUESTION_COUNT,
-        };
-    }
+    rebalanceCategoryDiversity(specs, hourlySeed);
+    ensureDifficultyCoverage(specs, hourlySeed);
+    enforceSingleKingDifficulty(specs, hourlySeed);
+    ensureEnglishCategory(specs, hourlySeed);
+    rebalanceCategoryDiversity(specs, hourlySeed);
+    enforceSingleKingDifficulty(specs, hourlySeed);
 
     return specs;
 }
@@ -854,10 +1038,11 @@ function buildGeminiPrompt(spec: DailyQuizSpec, dateLabel: string, sequence: num
 4. 모든 문제는 한국 초등학교 ${spec.gradeLevel}학년 수준에 맞아야 합니다.
 5. 문제와 선택지는 서로 중복되지 않게 하세요.
 6. 정답이 모호하거나 논란이 있을 수 있는 문제는 만들지 마세요.
-7. 제목은 "즐거운 OO 놀이", "신나는 OO 퀴즈"처럼 흔한 표현을 반복하지 말고, 오늘의 세부 소재가 드러나게 구체적으로 만드세요.
+7. 제목은 "즐거운 OO 놀이", "신나는 OO 퀴즈", "반짝반짝 OO"처럼 흔한 표현을 반복하지 말고, 오늘의 세부 소재가 드러나게 구체적으로 만드세요.
 8. 같은 과목이라도 이전 자동 퀴즈와 구별되도록 숫자 범위, 상황, 배경, 예시 소재를 바꿔 주세요.
-9. 문제 5개 안에서도 단순 계산, 문장제, 개념 이해, 생활 적용을 섞어 주세요.
-10. 매시간 자동 생성 묶음에는 킹왕짱(king) 난이도 퀴즈가 정확히 1개, 영어 카테고리 퀴즈가 1개 이상 포함되도록 서버가 스펙을 배정합니다. 이 요청의 대상 학년, 과목, 주제, 난이도를 반드시 따르세요.`;
+9. 영어 퀴즈라도 매번 인사/색깔만 반복하지 말고, 교실 물건, 가족, 위치, 하루 일과, 길 안내, 짧은 글 이해처럼 요청된 세부 주제에 맞춰 다르게 만드세요.
+10. 문제 5개 안에서도 단순 확인, 문장 이해, 상황 적용, 추론 문제를 섞어 주세요.
+11. 매시간 자동 생성 묶음에는 킹왕짱(king) 난이도 퀴즈가 정확히 1개, 영어 카테고리 퀴즈가 1개 이상 포함되도록 서버가 스펙을 배정합니다. 이 요청의 대상 학년, 과목, 주제, 난이도를 반드시 따르세요.`;
 }
 
 function parseGeneratedQuiz(content: string): GeneratedQuiz {
