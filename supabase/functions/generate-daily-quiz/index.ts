@@ -69,6 +69,13 @@ const difficultyDescriptions: Record<QuizDifficulty, string> = {
     king: '최고 난이도의 도전적인',
 };
 
+const difficultyPriority: Record<QuizDifficulty, number> = {
+    king: 4,
+    tree: 3,
+    leaf: 2,
+    seedling: 1,
+};
+
 const GEMINI_MAX_ATTEMPTS = 3;
 const GEMINI_RETRY_BASE_DELAY_MS = 1000;
 
@@ -889,6 +896,27 @@ function pickBlueprintForGrade(
     return candidates[positiveModulo(seed, candidates.length)];
 }
 
+function pickHardestBlueprintForGrade(
+    gradeLevel: number,
+    seed: number,
+    predicate: (blueprint: DailyQuizBlueprint) => boolean,
+): DailyQuizBlueprint | undefined {
+    const candidates = dailyQuizBlueprints[gradeLevel].filter(predicate);
+
+    if (candidates.length === 0) {
+        return undefined;
+    }
+
+    const highestPriority = Math.max(
+        ...candidates.map((blueprint) => difficultyPriority[blueprint.difficulty]),
+    );
+    const hardestCandidates = candidates.filter(
+        (blueprint) => difficultyPriority[blueprint.difficulty] === highestPriority,
+    );
+
+    return hardestCandidates[positiveModulo(seed, hardestCandidates.length)];
+}
+
 function pickFromList<T>(items: T[] | undefined, seed: number): T | undefined {
     if (!items || items.length === 0) {
         return undefined;
@@ -992,7 +1020,7 @@ function rebalanceCategoryDiversity(specs: DailyQuizSpec[], hourlySeed: number) 
             applyBlueprintToSpec(
                 specs,
                 index,
-                pickBlueprintForGrade(
+                pickHardestBlueprintForGrade(
                     specs[index].gradeLevel,
                     hourlySeed + index,
                     (blueprint) => blueprint.category === targetCategory,
@@ -1000,39 +1028,6 @@ function rebalanceCategoryDiversity(specs: DailyQuizSpec[], hourlySeed: number) 
                 hourlySeed + index,
             );
         }
-    }
-}
-
-function ensureDifficultyCoverage(specs: DailyQuizSpec[], hourlySeed: number) {
-    const requiredDifficulties: DailyQuizSpec['difficulty'][] = ['seedling', 'leaf', 'tree'];
-
-    for (const difficulty of requiredDifficulties) {
-        if (specs.some((spec) => spec.difficulty === difficulty)) {
-            continue;
-        }
-
-        const replaceIndex = specs.findIndex(
-            (spec) =>
-                spec.difficulty !== 'king' &&
-                dailyQuizBlueprints[spec.gradeLevel].some(
-                    (blueprint) => blueprint.difficulty === difficulty,
-                ),
-        );
-
-        if (replaceIndex < 0) {
-            continue;
-        }
-
-        applyBlueprintToSpec(
-            specs,
-            replaceIndex,
-            pickBlueprintForGrade(
-                specs[replaceIndex].gradeLevel,
-                hourlySeed + replaceIndex,
-                (blueprint) => blueprint.difficulty === difficulty,
-            ),
-            hourlySeed + replaceIndex,
-        );
     }
 }
 
@@ -1086,7 +1081,7 @@ function enforceSingleKingDifficulty(specs: DailyQuizSpec[], hourlySeed: number)
         applyBlueprintToSpec(
             specs,
             index,
-            pickBlueprintForGrade(
+            pickHardestBlueprintForGrade(
                 specs[index].gradeLevel,
                 hourlySeed + index,
                 (blueprint) => blueprint.difficulty !== 'king',
@@ -1122,7 +1117,7 @@ function ensureEnglishCategory(specs: DailyQuizSpec[], hourlySeed: number) {
     applyBlueprintToSpec(
         specs,
         replaceIndex,
-        pickBlueprintForGrade(
+        pickHardestBlueprintForGrade(
             specs[replaceIndex].gradeLevel,
             hourlySeed + replaceIndex,
             (blueprint) =>
@@ -1133,26 +1128,41 @@ function ensureEnglishCategory(specs: DailyQuizSpec[], hourlySeed: number) {
     );
 }
 
+function sortSpecsByDifficultyPriority(specs: DailyQuizSpec[]): DailyQuizSpec[] {
+    return [...specs].sort((a, b) => {
+        const difficultyDelta = difficultyPriority[b.difficulty] - difficultyPriority[a.difficulty];
+
+        if (difficultyDelta !== 0) {
+            return difficultyDelta;
+        }
+
+        return b.gradeLevel - a.gradeLevel;
+    });
+}
+
 function selectDailyAiSpecs(date: Date): DailyQuizSpec[] {
     const dayOfYear = getDayOfYear(date);
     const hour = getKoreanHour(date);
     const hourlySeed = dayOfYear * 24 + hour;
 
     const specs = [1, 2, 3, 4, 5, 6].map((gradeLevel, index) => {
-        const blueprints = dailyQuizBlueprints[gradeLevel];
-        const blueprint = blueprints[(hourlySeed + gradeLevel * 2 + index) % blueprints.length];
+        const blueprint =
+            pickHardestBlueprintForGrade(
+                gradeLevel,
+                hourlySeed + gradeLevel * 2 + index,
+                () => true,
+            ) || dailyQuizBlueprints[gradeLevel][0];
 
         return buildDailyQuizSpec(blueprint, gradeLevel, hourlySeed + index);
     });
 
     rebalanceCategoryDiversity(specs, hourlySeed);
-    ensureDifficultyCoverage(specs, hourlySeed);
     enforceSingleKingDifficulty(specs, hourlySeed);
     ensureEnglishCategory(specs, hourlySeed);
     rebalanceCategoryDiversity(specs, hourlySeed);
     enforceSingleKingDifficulty(specs, hourlySeed);
 
-    return specs;
+    return sortSpecsByDifficultyPriority(specs);
 }
 
 function buildGeminiPrompt(spec: DailyQuizSpec, dateLabel: string, sequence: number): string {
@@ -1206,7 +1216,8 @@ ${avoidPatterns || '- 같은 제목과 같은 소재를 숫자만 바꿔 반복�
 8. 주제보다 세부 소재를 우선하여 문제 상황, 예시, 문장, 보기 구성을 다르게 만드세요.
 9. 문제 구성 방식 5개를 각각 반영해서 같은 유형의 문제만 반복하지 마세요.
 10. 영어 퀴즈라도 매번 인사/색깔만 반복하지 말고, 요청된 세부 소재와 문제 구성 방식에 맞춰 다르게 만드세요.
-11. 매시간 자동 생성 묶음에는 킹왕짱(king) 난이도 퀴즈가 정확히 1개, 영어 카테고리 퀴즈가 1개 이상 포함되도록 서버가 스펙을 배정합니다. 이 요청의 대상 학년, 과목, 주제, 세부 소재, 난이도를 반드시 따르세요.`;
+11. 매시간 자동 생성 묶음에는 영어 카테고리 퀴즈가 1개 이상, 킹왕짱(king) 난이도 퀴즈가 정확히 1개 포함되도록 서버가 스펙을 배정합니다.
+12. 난이도 우선순위는 king > tree > leaf > seedling입니다. 이 요청의 대상 학년, 과목, 주제, 세부 소재, 난이도를 반드시 따르세요.`;
 }
 
 function parseGeneratedQuiz(content: string): GeneratedQuiz {
