@@ -125,6 +125,7 @@ export interface QuizResultData {
     earnedPoints?: number;
     bonusPoints?: number;
     levelUp?: boolean;
+    syncStatus?: 'synced' | 'pending';
 }
 
 // 퀴즈 목록 필터

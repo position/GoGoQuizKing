@@ -27,6 +27,17 @@
             </div>
         </div>
 
+        <q-banner
+            v-if="result.syncStatus === 'pending'"
+            class="sync-banner bg-amber-1 text-amber-10"
+            rounded
+        >
+            <template #avatar>
+                <q-icon name="cloud_off" />
+            </template>
+            결과는 이 기기에 저장되었습니다. 인터넷에 연결되면 포인트와 기록이 자동으로 반영됩니다.
+        </q-banner>
+
         <!-- 통계 -->
         <div class="stats-grid">
             <div class="stat-card">
@@ -235,6 +246,10 @@ function getConfettiStyle(index: number) {
         0 6px 20px 0 rgba(0, 0, 0, 0.19);
     position: relative;
     overflow: hidden;
+
+    .sync-banner {
+        margin: 0 0 20px;
+    }
 
     // 폭죽 컨테이너
     .confetti-container {

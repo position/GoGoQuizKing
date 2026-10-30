@@ -883,6 +883,26 @@ export interface Database {
                 Args: { quiz_uuid: string };
                 Returns: void;
             };
+            sync_quiz_attempt: {
+                Args: {
+                    p_attempt_id: string;
+                    p_user_id: string;
+                    p_quiz_id: string;
+                    p_score: number;
+                    p_total_questions: number;
+                    p_time_spent: number;
+                    p_answers: Json;
+                    p_consecutive_correct?: number;
+                    p_category?: string | null;
+                    p_completed_at?: string;
+                };
+                Returns: {
+                    processed: boolean;
+                    base_points: number;
+                    bonus_points: number;
+                    new_badges: Json;
+                }[];
+            };
             add_points: {
                 Args: {
                     p_user_id: string;

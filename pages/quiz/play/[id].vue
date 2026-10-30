@@ -65,6 +65,7 @@ useSeoMeta({
 });
 
 onMounted(async () => {
+    window.addEventListener('local-first:synced', handleLocalFirstSynced);
     const quizId = route.params.id as string;
 
     if (!quizId) {
@@ -82,8 +83,20 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+    window.removeEventListener('local-first:synced', handleLocalFirstSynced);
     quizStore.resetPlay();
 });
+
+function handleLocalFirstSynced() {
+    if (resultData.value?.syncStatus === 'pending') {
+        resultData.value.syncStatus = 'synced';
+        $q.notify({
+            type: 'positive',
+            message: '퀴즈 기록과 보상이 서버에 반영되었습니다.',
+            position: 'top',
+        });
+    }
+}
 
 function handleAnswer(questionId: string, answer: string) {
     quizStore.submitAnswer(questionId, answer);
@@ -105,7 +118,7 @@ async function handleComplete() {
 function handleExit() {
     $q.dialog({
         title: '퀴즈 나가기',
-        message: '정말 나가시겠습니까? 진행 상황이 저장되지 않습니다.',
+        message: '진행 상황은 이 기기에 저장됩니다. 나중에 이어서 풀 수 있어요.',
         cancel: {
             label: '취소',
             flat: true,

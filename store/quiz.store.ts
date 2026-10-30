@@ -11,6 +11,19 @@ import type {
 import { DEFAULT_QUIZ_FILTER } from '@/models/quiz';
 import { ToastMessage } from '@/helper/message';
 import type { Database } from '@/models/database.types';
+import {
+    cacheQuizBundle,
+    cacheQuizList,
+    deleteQuizProgress,
+    getCachedQuizBundle,
+    getCachedQuizList,
+    getSavedQuizProgress,
+    isOnline,
+    queueQuizAttempt,
+    saveQuizProgress,
+    syncQuizAttempt,
+    type QuizAttemptOutboxItem,
+} from '@/composables/use-local-first';
 
 interface QuizStoreState {
     // 퀴즈 목록
@@ -175,10 +188,28 @@ export const useQuizStore = defineStore('quiz', {
 
             this.isLoading = true;
             this.error = null;
+            const cacheKey = `quiz-list:${JSON.stringify(this.filter)}`;
+            let hydratedFromCache = false;
 
             try {
+                if (this.pagination.page === 0) {
+                    const cachedQuizzes = await getCachedQuizList(cacheKey);
+                    if (cachedQuizzes.length > 0) {
+                        hydratedFromCache = true;
+                        this.quizzes = cachedQuizzes;
+                        this.pagination.page = Math.ceil(
+                            cachedQuizzes.length / this.pagination.pageSize,
+                        );
+                        this.pagination.hasMore = cachedQuizzes.length >= this.pagination.pageSize;
+
+                        if (!isOnline()) return;
+                    }
+                }
+
                 const supabase = useSupabaseClient<Database>();
-                const from = this.pagination.page * this.pagination.pageSize;
+                const from = hydratedFromCache
+                    ? 0
+                    : this.pagination.page * this.pagination.pageSize;
                 const to = from + this.pagination.pageSize - 1;
 
                 let query = supabase
@@ -222,20 +253,36 @@ export const useQuizStore = defineStore('quiz', {
 
                 if (error) {
                     console.error('Supabase error while fetching quizzes (paginated):', error);
-                    this.error = '퀴즈 목록을 불러오는데 실패했습니다.';
-                    ToastMessage.error(this.error);
-                    this.pagination.hasMore = false;
+                    if (this.quizzes.length === 0) {
+                        this.error = '퀴즈 목록을 불러오는데 실패했습니다.';
+                        ToastMessage.error(this.error);
+                        this.pagination.hasMore = false;
+                    }
                     return;
                 }
 
                 const newQuizzes = (data as QuizWithAuthor[]) || [];
-                this.quizzes = [...this.quizzes, ...newQuizzes];
-                this.pagination.page++;
+                if (hydratedFromCache) {
+                    const refreshedIds = new Set(newQuizzes.map((quiz) => quiz.id));
+                    this.quizzes = [
+                        ...newQuizzes,
+                        ...this.quizzes.filter((quiz) => !refreshedIds.has(quiz.id)),
+                    ];
+                    this.pagination.page = Math.ceil(
+                        this.quizzes.length / this.pagination.pageSize,
+                    );
+                } else {
+                    this.quizzes = [...this.quizzes, ...newQuizzes];
+                    this.pagination.page++;
+                }
                 this.pagination.hasMore = newQuizzes.length === this.pagination.pageSize;
+                await cacheQuizList(this.quizzes, cacheKey);
             } catch (e) {
                 console.error('Failed to fetch quizzes:', e);
-                this.error = '퀴즈 목록을 불러오는데 실패했습니다.';
-                ToastMessage.error(this.error);
+                if (this.quizzes.length === 0) {
+                    this.error = '퀴즈 목록을 불러오는데 실패했습니다.';
+                    ToastMessage.error(this.error);
+                }
             } finally {
                 this.isLoading = false;
             }
@@ -259,6 +306,12 @@ export const useQuizStore = defineStore('quiz', {
             this.error = null;
 
             try {
+                const cachedQuizzes = await getCachedQuizList();
+                if (cachedQuizzes.length > 0) {
+                    this.quizzes = cachedQuizzes;
+                    if (!isOnline()) return;
+                }
+
                 const supabase = useSupabaseClient<Database>();
                 const { data, error } = await supabase
                     .from('quizzes')
@@ -287,17 +340,21 @@ export const useQuizStore = defineStore('quiz', {
 
                 if (error) {
                     console.error('Supabase error while fetching quizzes:', error);
-                    this.error = '퀴즈 목록을 불러오는데 실패했습니다.';
-                    ToastMessage.error(this.error);
-                    this.quizzes = [];
+                    if (this.quizzes.length === 0) {
+                        this.error = '퀴즈 목록을 불러오는데 실패했습니다.';
+                        ToastMessage.error(this.error);
+                    }
                     return;
                 }
 
                 this.quizzes = (data || []) as unknown as QuizWithAuthor[];
+                await cacheQuizList(this.quizzes);
             } catch (e) {
                 console.error('Failed to fetch quizzes:', e);
-                this.error = '퀴즈 목록을 불러오는데 실패했습니다.';
-                ToastMessage.error(this.error);
+                if (this.quizzes.length === 0) {
+                    this.error = '퀴즈 목록을 불러오는데 실패했습니다.';
+                    ToastMessage.error(this.error);
+                }
             } finally {
                 this.isLoading = false;
             }
@@ -311,8 +368,9 @@ export const useQuizStore = defineStore('quiz', {
             try {
                 const supabase = useSupabaseClient<Database>();
                 const {
-                    data: { user },
-                } = await supabase.auth.getUser();
+                    data: { session },
+                } = await supabase.auth.getSession();
+                const user = session?.user;
 
                 if (!user) {
                     this.error = '로그인이 필요합니다.';
@@ -345,53 +403,57 @@ export const useQuizStore = defineStore('quiz', {
         },
 
         // 퀴즈 상세 불러오기
-        async fetchQuiz(quizId: string) {
+        async fetchQuiz(quizId: string): Promise<boolean> {
             this.isLoading = true;
             this.error = null;
 
             try {
-                const supabase = useSupabaseClient<Database>();
+                const cachedBundle = await getCachedQuizBundle(quizId);
+                if (cachedBundle) {
+                    this.currentQuiz = cachedBundle.quiz;
+                    this.currentQuestions = cachedBundle.questions;
 
-                // 퀴즈 정보
-                const { data: quiz, error: quizError } = await supabase
-                    .from('quizzes')
-                    .select('*')
-                    .eq('id', quizId)
-                    .single();
-
-                if (quizError) {
-                    console.error('Supabase error while fetching quiz:', quizError);
-                    this.error = '퀴즈를 불러오는데 실패했습니다.';
-                    ToastMessage.error(this.error);
-                    this.currentQuiz = null;
-                    this.currentQuestions = [];
-                    return;
+                    if (isOnline()) void this.refreshQuizFromServer(quizId, true);
+                    return true;
                 }
 
-                // 문제 목록
-                const { data: questions, error: questionsError } = await supabase
-                    .from('quiz_questions')
-                    .select('*')
-                    .eq('quiz_id', quizId)
-                    .order('order_index', { ascending: true });
-
-                if (questionsError) {
-                    console.error('Supabase error while fetching quiz questions:', questionsError);
-                    this.error = '퀴즈를 불러오는데 실패했습니다.';
-                    ToastMessage.error(this.error);
-                    this.currentQuiz = null;
-                    this.currentQuestions = [];
-                    return;
-                }
-
-                this.currentQuiz = quiz as Quiz;
-                this.currentQuestions = (questions as Question[]) || [];
-            } catch (e) {
-                console.error('Failed to fetch quiz:', e);
-                this.error = '퀴즈를 불러오는데 실패했습니다.';
-                ToastMessage.error(this.error);
+                return await this.refreshQuizFromServer(quizId);
             } finally {
                 this.isLoading = false;
+            }
+        },
+
+        async refreshQuizFromServer(quizId: string, silent = false): Promise<boolean> {
+            try {
+                const supabase = useSupabaseClient<Database>();
+                const [quizResult, questionsResult] = await Promise.all([
+                    supabase.from('quizzes').select('*').eq('id', quizId).single(),
+                    supabase
+                        .from('quiz_questions')
+                        .select('*')
+                        .eq('quiz_id', quizId)
+                        .order('order_index', { ascending: true }),
+                ]);
+
+                if (quizResult.error || questionsResult.error) {
+                    throw quizResult.error || questionsResult.error;
+                }
+
+                const quiz = quizResult.data as Quiz;
+                const questions = (questionsResult.data as Question[]) || [];
+                this.currentQuiz = quiz;
+                this.currentQuestions = questions;
+                await cacheQuizBundle(quiz, questions);
+                return true;
+            } catch (e) {
+                console.error('Failed to refresh quiz:', e);
+                if (!silent) {
+                    this.error = '퀴즈를 불러오는데 실패했습니다.';
+                    ToastMessage.error(this.error);
+                    this.currentQuiz = null;
+                    this.currentQuestions = [];
+                }
+                return false;
             }
         },
 
@@ -602,38 +664,71 @@ export const useQuizStore = defineStore('quiz', {
 
         // 플레이 시작
         async startPlay(quizId: string) {
-            await this.fetchQuiz(quizId);
+            const loaded = await this.fetchQuiz(quizId);
 
-            if (!this.currentQuiz || this.currentQuestions.length === 0) {
+            if (!loaded || !this.currentQuiz || this.currentQuestions.length === 0) {
                 this.error = '퀴즈를 불러올 수 없습니다.';
                 return false;
             }
 
-            this.playState = {
-                quiz: this.currentQuiz,
-                questions: this.currentQuestions,
-                currentIndex: 0,
-                answers: {},
-                startTime: Date.now(),
-                isCompleted: false,
-            };
+            const savedProgress = await getSavedQuizProgress(quizId);
+            if (
+                savedProgress &&
+                savedProgress.quizUpdatedAt === this.currentQuiz.updated_at &&
+                !savedProgress.state.isCompleted
+            ) {
+                const elapsedBeforeSave = Math.max(
+                    0,
+                    new Date(savedProgress.savedAt).getTime() - savedProgress.state.startTime,
+                );
+                this.playState = {
+                    ...savedProgress.state,
+                    quiz: this.currentQuiz,
+                    questions: this.currentQuestions,
+                    startTime: Date.now() - elapsedBeforeSave,
+                };
+            } else {
+                this.playState = {
+                    quiz: this.currentQuiz,
+                    questions: this.currentQuestions,
+                    currentIndex: 0,
+                    answers: {},
+                    startTime: Date.now(),
+                    isCompleted: false,
+                };
+                void this.persistPlayProgress();
+            }
 
             // 플레이 카운트 증가
-            const supabase = useSupabaseClient<Database>();
-            await supabase.rpc('increment_quiz_play_count', { quiz_uuid: quizId });
+            if (isOnline()) {
+                const supabase = useSupabaseClient<Database>();
+                void supabase.rpc('increment_quiz_play_count', { quiz_uuid: quizId });
+            }
 
             return true;
+        },
+
+        async persistPlayProgress() {
+            if (!this.playState.quiz || this.playState.isCompleted) return;
+            await saveQuizProgress({
+                quizId: this.playState.quiz.id,
+                quizUpdatedAt: this.playState.quiz.updated_at,
+                state: JSON.parse(JSON.stringify(this.playState)) as QuizPlayState,
+                savedAt: new Date().toISOString(),
+            });
         },
 
         // 답변 제출
         submitAnswer(questionId: string, answer: string) {
             this.playState.answers[questionId] = answer;
+            void this.persistPlayProgress();
         },
 
         // 다음 문제
         nextQuestion() {
             if (this.playState.currentIndex < this.playState.questions.length - 1) {
                 this.playState.currentIndex++;
+                void this.persistPlayProgress();
             }
         },
 
@@ -641,6 +736,7 @@ export const useQuizStore = defineStore('quiz', {
         prevQuestion() {
             if (this.playState.currentIndex > 0) {
                 this.playState.currentIndex--;
+                void this.persistPlayProgress();
             }
         },
 
@@ -672,74 +768,64 @@ export const useQuizStore = defineStore('quiz', {
             let earnedPoints = 0;
             let bonusPoints = 0;
             let levelUp = false;
+            let syncStatus: 'synced' | 'pending' = 'synced';
 
-            // 결과 저장 및 포인트 지급
+            // 로컬 outbox에 먼저 기록한 뒤 서버의 멱등 RPC로 동기화한다.
             try {
                 const supabase = useSupabaseClient<Database>();
                 const {
-                    data: { user },
-                } = await supabase.auth.getUser();
+                    data: { session },
+                } = await supabase.auth.getSession();
+                const user = session?.user;
 
                 if (user) {
-                    await supabase.from('quiz_attempts').insert({
-                        user_id: user.id,
-                        quiz_id: this.playState.quiz.id,
+                    const attempt: QuizAttemptOutboxItem = {
+                        id: crypto.randomUUID(),
+                        userId: user.id,
+                        quizId: this.playState.quiz.id,
                         score,
-                        total_questions: this.playState.questions.length,
-                        time_spent: timeSpent,
+                        totalQuestions: this.playState.questions.length,
+                        timeSpent,
                         answers: this.playState.answers,
-                    });
+                        consecutiveCorrect: maxConsecutive,
+                        category: this.playState.quiz.category,
+                        completedAt: new Date().toISOString(),
+                    };
 
-                    // 포인트 지급
-                    if (score > 0) {
-                        const { data: pointResult, error } = await supabase.rpc(
-                            'award_quiz_points',
-                            {
-                                p_user_id: user.id,
-                                p_quiz_id: this.playState.quiz.id,
-                                p_correct_count: score,
-                                p_total_questions: this.playState.questions.length,
-                                p_consecutive_correct: maxConsecutive,
-                            },
-                        );
+                    await queueQuizAttempt(attempt);
+                    syncStatus = 'pending';
 
-                        if (error) {
-                            console.error('Supabase error while awarding quiz points:', error);
-                        } else if (pointResult && pointResult.length > 0) {
-                            const result = pointResult[0];
-                            earnedPoints = result.base_points || 0;
-                            bonusPoints = result.bonus_points || 0;
-                        }
+                    if (isOnline()) {
+                        const syncResult = await syncQuizAttempt(supabase, attempt);
+                        earnedPoints = syncResult.earnedPoints;
+                        bonusPoints = syncResult.bonusPoints;
+                        syncStatus = 'synced';
 
-                        // point store 업데이트
                         const { usePointStore } = await import('@/store/point.store');
                         const pointStore = usePointStore();
                         const oldLevel = pointStore.level;
                         await pointStore.fetchPointSummary();
                         levelUp = pointStore.level > oldLevel;
+
+                        const { useBadgeStore } = await import('@/store/badge.store');
+                        const { useDailyMissionStore } = await import('@/store/dailyMission.store');
+                        const badgeStore = useBadgeStore();
+                        if (syncResult.newBadges.length > 0) {
+                            badgeStore.newlyEarnedBadges = syncResult.newBadges;
+                            badgeStore.showUnlockDialog = true;
+                        }
+                        await Promise.all([
+                            badgeStore.fetchBadges(),
+                            useDailyMissionStore().fetchMissions(),
+                        ]);
                     }
-
-                    // 뱃지 체크 및 업데이트
-                    const { useBadgeStore } = await import('@/store/badge.store');
-                    const badgeStore = useBadgeStore();
-                    await badgeStore.onQuizCompleted(
-                        this.playState.quiz!.id,
-                        score,
-                        this.playState.questions.length,
-                        this.playState.quiz!.category,
-                    );
-
-                    // 데일리 미션 업데이트
-                    const { useDailyMissionStore } = await import('@/store/dailyMission.store');
-                    const dailyMissionStore = useDailyMissionStore();
-                    await dailyMissionStore.onQuizCompleted(
-                        this.playState.quiz!.id,
-                        maxConsecutive,
-                    );
                 }
             } catch (e) {
-                console.error('Failed to save attempt or award points:', e);
+                syncStatus = 'pending';
+                console.warn('Quiz result is saved locally and will retry synchronization:', e);
             }
+
+            await deleteQuizProgress(this.playState.quiz.id);
 
             return {
                 quiz: this.playState.quiz,
@@ -752,6 +838,7 @@ export const useQuizStore = defineStore('quiz', {
                 earnedPoints,
                 bonusPoints,
                 levelUp,
+                syncStatus,
             };
         },
 
