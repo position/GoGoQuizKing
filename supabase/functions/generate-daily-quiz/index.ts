@@ -78,6 +78,8 @@ const difficultyPriority: Record<QuizDifficulty, number> = {
 
 const GEMINI_MAX_ATTEMPTS = 3;
 const GEMINI_RETRY_BASE_DELAY_MS = 1000;
+const GEMINI_REQUEST_TIMEOUT_MS = 30000;
+const GEMINI_GENERATION_CONCURRENCY = 3;
 
 class GeminiApiError extends Error {
     status?: number;
@@ -833,7 +835,7 @@ const quizTemplates: QuizTemplate[] = [
 ];
 const DAILY_AI_QUESTION_COUNT = 5;
 const KOREA_TIME_ZONE = 'Asia/Seoul';
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL')?.trim() || 'gemini-3.8-flash';
 
 function getKoreanDateParts(date: Date): { year: number; month: number; day: number } {
     const parts = new Intl.DateTimeFormat('en-US', {
@@ -1332,6 +1334,13 @@ function isRetryableGeminiStatus(status: number): boolean {
     return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
 }
 
+function maskSensitiveProviderText(text: string): string {
+    return text
+        .replace(/api_key:[A-Za-z0-9_-]+/g, 'api_key:[REDACTED]')
+        .replace(/AIza[A-Za-z0-9_-]{20,}/g, '[REDACTED_API_KEY]')
+        .replace(/([?&]key=)[^&\s"']+/g, '$1[REDACTED]');
+}
+
 async function generateQuizTemplateWithGemini(
     spec: DailyQuizSpec,
     dateLabel: string,
@@ -1352,6 +1361,7 @@ async function generateQuizTemplateWithGemini(
                 {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
+                    signal: AbortSignal.timeout(GEMINI_REQUEST_TIMEOUT_MS),
                     body: JSON.stringify({
                         contents: [
                             {
@@ -1368,7 +1378,7 @@ async function generateQuizTemplateWithGemini(
             );
 
             if (!response.ok) {
-                const errorText = await response.text();
+                const errorText = maskSensitiveProviderText(await response.text());
                 const retryable = isRetryableGeminiStatus(response.status);
                 throw new GeminiApiError(`Gemini API 호출 실패: ${response.status} ${errorText}`, {
                     status: response.status,
@@ -1390,7 +1400,11 @@ async function generateQuizTemplateWithGemini(
         } catch (error) {
             lastError = error;
             const retryable =
-                error instanceof GeminiApiError ? error.retryable : error instanceof TypeError;
+                error instanceof GeminiApiError
+                    ? error.retryable
+                    : error instanceof TypeError ||
+                      (error instanceof DOMException &&
+                          (error.name === 'TimeoutError' || error.name === 'AbortError'));
 
             if (!retryable) {
                 throw error;
@@ -1414,6 +1428,75 @@ async function generateQuizTemplateWithGemini(
     throw lastError instanceof Error
         ? lastError
         : new Error('Gemini API 호출 중 알 수 없는 오류가 발생했습니다.');
+}
+
+// 모든 스펙의 퀴즈를 DB 저장 없이 먼저 생성한다. 하나라도 실패하면 즉시 예외를 던진다.
+async function generateAllTemplates(
+    specs: DailyQuizSpec[],
+    dateLabel: string,
+): Promise<QuizTemplate[]> {
+    const templates: QuizTemplate[] = new Array(specs.length);
+    let nextIndex = 0;
+    let failure: { error: unknown } | undefined;
+
+    const worker = async () => {
+        while (!failure) {
+            const index = nextIndex++;
+
+            if (index >= specs.length) {
+                return;
+            }
+
+            try {
+                templates[index] = await generateQuizTemplateWithGemini(
+                    specs[index],
+                    dateLabel,
+                    index + 1,
+                );
+            } catch (aiError) {
+                console.error('AI 퀴즈 생성 실패:', {
+                    spec: specs[index],
+                    error: aiError instanceof Error ? aiError.message : aiError,
+                });
+                failure ??= { error: aiError };
+                return;
+            }
+        }
+    };
+
+    await Promise.all(
+        Array.from({ length: Math.min(GEMINI_GENERATION_CONCURRENCY, specs.length) }, worker),
+    );
+
+    if (failure) {
+        throw failure.error;
+    }
+
+    return templates;
+}
+
+// 저장 도중 실패했을 때 이미 만든 퀴즈를 되돌린다.
+async function deleteQuizzes(
+    supabase: ReturnType<typeof createClient>,
+    quizIds: string[],
+): Promise<void> {
+    if (quizIds.length === 0) {
+        return;
+    }
+
+    for (const table of ['quiz_generation_history', 'quiz_questions']) {
+        const { error } = await supabase.from(table).delete().in('quiz_id', quizIds);
+
+        if (error) {
+            console.error(`롤백 실패 (${table}):`, error);
+        }
+    }
+
+    const { error } = await supabase.from('quizzes').delete().in('id', quizIds);
+
+    if (error) {
+        console.error('롤백 실패 (quizzes):', error);
+    }
 }
 
 async function getAdminUserId(supabase: ReturnType<typeof createClient>): Promise<string> {
@@ -1488,6 +1571,7 @@ async function createQuizFromTemplate(
 
     if (questionsError) {
         console.error('질문 INSERT 에러:', questionsError);
+        await deleteQuizzes(supabase, [quiz.id]);
         throw new Error(`질문 생성 실패: ${questionsError.message}`);
     }
 
@@ -1622,27 +1706,26 @@ Deno.serve(async (req: Request) => {
                 const dateLabel = formatKoreanDate(today);
                 const specs = selectDailyAiSpecs(today);
 
-                for (let i = 0; i < specs.length; i++) {
-                    let template: QuizTemplate;
+                // 1단계: 전부 생성 (DB 쓰기 없음). 하나라도 실패하면 아무것도 저장하지 않는다.
+                const templates = await generateAllTemplates(specs, dateLabel);
 
-                    try {
-                        template = await generateQuizTemplateWithGemini(specs[i], dateLabel, i + 1);
-                    } catch (aiError) {
-                        console.error('AI 퀴즈 생성 실패:', {
-                            spec: specs[i],
-                            error: aiError instanceof Error ? aiError.message : aiError,
-                        });
-
-                        throw aiError;
+                // 2단계: 저장. 중간에 실패하면 이미 저장한 퀴즈를 모두 되돌린다.
+                try {
+                    for (let i = 0; i < templates.length; i++) {
+                        const result = await createQuizFromTemplate(
+                            supabase,
+                            templates[i],
+                            systemUserId,
+                            `${dateLabel} AI #${i + 1}`,
+                        );
+                        results.push(result);
                     }
-
-                    const result = await createQuizFromTemplate(
+                } catch (saveError) {
+                    await deleteQuizzes(
                         supabase,
-                        template,
-                        systemUserId,
-                        `${dateLabel} AI #${i + 1}`,
+                        results.map((result) => result.quiz_id),
                     );
-                    results.push(result);
+                    throw saveError;
                 }
                 break;
             }
@@ -1665,9 +1748,14 @@ Deno.serve(async (req: Request) => {
             },
         );
     } catch (error) {
-        console.error('퀴즈 생성 오류:', error);
+        console.error(
+            '퀴즈 생성 오류:',
+            error instanceof Error ? maskSensitiveProviderText(error.message) : error,
+        );
         const errorMessage =
-            error instanceof Error ? error.message : '알 수 없는 오류가 발생했습니다.';
+            error instanceof Error
+                ? maskSensitiveProviderText(error.message)
+                : '알 수 없는 오류가 발생했습니다.';
         return new Response(
             JSON.stringify({
                 success: false,

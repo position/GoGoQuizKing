@@ -46,6 +46,9 @@ Supabase Dashboard > Project Settings > Edge Functions에서:
 - `SUPABASE_URL`: 프로젝트 URL
 - `SUPABASE_SERVICE_ROLE_KEY`: 서비스 역할 키
 - `GEMINI_API_KEY`: Gemini API 키
+- `GEMINI_MODEL`: 선택 사항. 기본값은 `gemini-3.8-flash`이며 `models/` 없이 모델 ID만 입력합니다. 기존 `gemini-2.5-flash`에서 404가 발생하면 이 값을 지원되는 모델로 변경하세요.
+
+모델 환경 변수 지원 코드를 처음 반영할 때는 `supabase functions deploy generate-daily-quiz`로 함수를 재배포해야 합니다. 이후 모델은 Supabase Secrets의 `GEMINI_MODEL`로 변경할 수 있습니다.
 
 ### 4. pg_cron 활성화
 
