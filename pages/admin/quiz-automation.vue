@@ -352,6 +352,7 @@ const generateQuiz = async () => {
             error?: string;
         }>('/api/quiz/generate', {
             method: 'POST',
+            headers: await getAuthHeaders(),
             body: requestBody,
         });
 
@@ -389,6 +390,7 @@ const onRequest = async (props: {
     loading.value = true;
     try {
         const response = (await $fetch('/api/quiz/generation-history', {
+            headers: await getAuthHeaders(),
             params: {
                 page,
                 limit: rowsPerPage,

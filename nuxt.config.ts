@@ -142,13 +142,13 @@ export default defineNuxtConfig({
     },
 
     runtimeConfig: {
-        // 서버 전용 (클라이언트에 노출되지 않음)
+        // 서버 전용 (클라이언트에 노출되지 않음) - 절대 public 아래에 두지 말 것
+        // 환경변수: SUPABASE_SERVICE_ROLE_KEY / GEMINI_API_KEY (또는 NUXT_SUPABASE_SERVICE_ROLE_KEY / NUXT_GEMINI_API_KEY)
+        supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
+        geminiApiKey: process.env.GEMINI_API_KEY || '',
         public: {
             supabaseUrl: process.env.SUPABASE_URL,
             supabaseKey: process.env.SUPABASE_KEY,
-            supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-            supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-            geminiApiKey: process.env.GEMINI_API_KEY,
             apiTimeout: '',
             triviaApi: '',
             supabaseStorage: '',
@@ -158,6 +158,7 @@ export default defineNuxtConfig({
             siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'https://www.gogoquizking.net',
         },
     },
+
     components: [
         {
             path: '~/components',

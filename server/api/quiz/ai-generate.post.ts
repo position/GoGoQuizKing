@@ -23,6 +23,8 @@ interface GeneratedQuiz {
     questions: GeneratedQuestion[];
 }
 
+const DIFFICULTY_SET = { seedling: 1, leaf: 1, tree: 1, king: 1 } as const;
+
 /**
  * AI를 통한 퀴즈 자동 생성 API (Gemini 사용)
  *
@@ -37,20 +39,41 @@ export default defineEventHandler({
     onRequest: [],
     onBeforeResponse: [],
     handler: async (event) => {
+        const user = await requireUser(event);
+        rateLimit(event, `ai-generate:${user.id}`, 5, 10 * 60_000);
+
         try {
             const config = useRuntimeConfig();
-            const body = await readBody<AIGenerateQuizBody>(event);
+            const body = (await readBody<AIGenerateQuizBody>(event)) ?? ({} as AIGenerateQuizBody);
 
             // 입력값 검증
-            if (!body.topic || body.topic.trim().length === 0) {
+            if (typeof body.topic !== 'string' || body.topic.trim().length === 0) {
                 return {
                     success: false,
                     error: '퀴즈 주제를 입력해주세요.',
                 };
             }
+            body.topic = body.topic.trim();
+            if (body.topic.length > 100) {
+                return { success: false, error: '퀴즈 주제는 100자 이내로 입력해주세요.' };
+            }
+            if (!Object.keys(DIFFICULTY_SET).includes(body.difficulty)) {
+                return { success: false, error: '올바르지 않은 난이도입니다.' };
+            }
+            const grade = Number(body.gradeLevel);
+            if (!Number.isInteger(grade) || grade < 1 || grade > 6) {
+                return { success: false, error: '올바르지 않은 학년입니다.' };
+            }
+            body.gradeLevel = grade;
+            if (typeof body.category !== 'string' || body.category.length > 30) {
+                return { success: false, error: '올바르지 않은 카테고리입니다.' };
+            }
+            body.questionTypes = (
+                Array.isArray(body.questionTypes) ? body.questionTypes : []
+            ).filter((t) => ['multiple', 'ox', 'short'].includes(t));
 
             // Gemini API 키 확인
-            const geminiApiKey = config.public.geminiApiKey as string;
+            const geminiApiKey = config.geminiApiKey as string;
             if (!geminiApiKey) {
                 console.error('Gemini API 키가 설정되지 않았습니다.');
                 return {
@@ -208,7 +231,7 @@ export default defineEventHandler({
                 }
                 generatedQuiz = JSON.parse(jsonContent.trim());
             } catch (parseError) {
-                console.error('JSON 파싱 에러:', parseError, content);
+                console.error('JSON 파싱 에러:', parseError);
                 return {
                     success: false,
                     error: 'AI 응답 형식이 올바르지 않습니다.',
@@ -252,11 +275,9 @@ export default defineEventHandler({
             };
         } catch (error: unknown) {
             console.error('AI 퀴즈 생성 오류:', error);
-            const errorMessage =
-                error instanceof Error ? error.message : 'AI 퀴즈 생성 중 오류가 발생했습니다.';
             return {
                 success: false,
-                error: errorMessage,
+                error: 'AI 퀴즈 생성 중 오류가 발생했습니다.',
             };
         }
     },

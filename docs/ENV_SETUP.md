@@ -15,6 +15,10 @@ SUPABASE_KEY=your-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 GEMINI_API_KEY=your-gemini-api-key
 
+> ⚠️ `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`는 **서버 전용**입니다. `NUXT_PUBLIC_` 접두사를 붙이거나
+> `runtimeConfig.public`에 넣으면 브라우저에 노출됩니다. (Vercel에 `NUXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY`가
+> 있다면 삭제하고 위 이름으로 교체하세요.)
+
 ## Edge Function 환경 변수
 
 Supabase Dashboard > Edge Functions > Settings에서:

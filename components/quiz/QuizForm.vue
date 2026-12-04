@@ -370,6 +370,7 @@ async function generateWithAI() {
     try {
         const response = await $fetch('/api/quiz/ai-generate', {
             method: 'POST',
+            headers: await getAuthHeaders(),
             body: {
                 topic: aiTopic.value.trim(),
                 category: formData.value.category,
