@@ -79,11 +79,11 @@ function compareValues<T>(
         return order === 'asc' ? a.localeCompare(b) : b.localeCompare(a);
     }
 
-    // number, Date 등은 <, > 비교 사용
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const aVal = a as any;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const bVal = b as any;
+    // number, Date 등은 <, > 비교 사용 (Date는 타임스탬프로 변환)
+    const toComparable = (v: unknown): number | boolean =>
+        v instanceof Date ? v.getTime() : (v as number | boolean);
+    const aVal = toComparable(a);
+    const bVal = toComparable(b);
 
     if (aVal < bVal) {
         return order === 'asc' ? -1 : 1;

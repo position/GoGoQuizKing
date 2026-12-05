@@ -203,7 +203,7 @@ function goProfile() {
                                 size="20px"
                                 class="sns-icon"
                             >
-                                <q-icon name="fab fa-google" size="20px" />
+                                <q-icon name="img:/icons/google.svg" size="20px" />
                             </q-avatar>
                         </dt>
                         <dd class="user-name">

@@ -2,12 +2,21 @@
     <div class="quiz-player">
         <!-- 헤더 -->
         <div class="player-header">
-            <q-btn @click="$emit('exit')" icon="arrow_back" flat round color="white" />
+            <q-btn
+                @click="$emit('exit')"
+                icon="arrow_back"
+                flat
+                round
+                color="white"
+                aria-label="퀴즈 나가기"
+            />
             <div class="progress-info">
-                <span class="question-count">Q.{{ currentIndex + 1 }}/{{ questions.length }}</span>
+                <span class="question-count" role="status" aria-live="polite">
+                    <span class="sr-only">문제 </span>Q.{{ currentIndex + 1 }}/{{ questions.length }}
+                </span>
             </div>
-            <div class="timer">
-                <q-icon name="schedule" size="20px" />
+            <div class="timer" role="timer" aria-label="경과 시간">
+                <q-icon name="schedule" size="20px" aria-hidden="true" />
                 <span>{{ formattedTime }}</span>
             </div>
         </div>
@@ -15,6 +24,7 @@
         <!-- 진행바 -->
         <q-linear-progress
             :value="progress / 100"
+            :aria-label="`진행률 ${Math.round(progress)}%`"
             color="accent"
             track-color="grey-4"
             class="progress-bar"
@@ -43,10 +53,17 @@
                 </div>
 
                 <!-- 보기 (객관식) -->
-                <div v-if="currentQuestion.question_type === 'multiple'" class="options-grid">
+                <div
+                    v-if="currentQuestion.question_type === 'multiple'"
+                    class="options-grid"
+                    role="group"
+                    aria-label="보기"
+                >
                     <button
                         v-for="(option, index) in currentQuestion.options"
                         :key="index"
+                        type="button"
+                        :aria-pressed="selectedAnswer === option"
                         @click="selectAnswer(option)"
                         :class="[
                             'option-btn',
@@ -60,18 +77,29 @@
                 </div>
 
                 <!-- OX 선택 -->
-                <div v-else-if="currentQuestion.question_type === 'ox'" class="ox-buttons">
+                <div
+                    v-else-if="currentQuestion.question_type === 'ox'"
+                    class="ox-buttons"
+                    role="group"
+                    aria-label="O 또는 X 선택"
+                >
                     <button
+                        type="button"
+                        aria-label="O (맞아요)"
+                        :aria-pressed="selectedAnswer === 'O'"
                         @click="selectAnswer('O')"
                         :class="['ox-btn', 'o-btn', { selected: selectedAnswer === 'O' }]"
                     >
-                        <span class="ox-icon">⭕</span>
+                        <span class="ox-icon" aria-hidden="true">⭕</span>
                     </button>
                     <button
+                        type="button"
+                        aria-label="X (아니에요)"
+                        :aria-pressed="selectedAnswer === 'X'"
                         @click="selectAnswer('X')"
                         :class="['ox-btn', 'x-btn', { selected: selectedAnswer === 'X' }]"
                     >
-                        <span class="ox-icon">❌</span>
+                        <span class="ox-icon" aria-hidden="true">❌</span>
                     </button>
                 </div>
 
@@ -80,6 +108,7 @@
                     <q-input
                         v-model="shortAnswer"
                         placeholder="정답을 적어주세요~ 💭"
+                        aria-label="정답 입력"
                         outlined
                         class="answer-input"
                         @keyup.enter="submitShortAnswer"
@@ -342,6 +371,7 @@ function handleComplete() {
                     display: flex;
                     align-items: center;
                     gap: 16px;
+                    min-height: 48px;
                     padding: 16px 20px;
                     background: var(--bg-surface);
                     border: 2px solid var(--border-color);

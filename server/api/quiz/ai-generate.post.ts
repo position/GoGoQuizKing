@@ -169,11 +169,11 @@ export default defineEventHandler({
             let result;
             try {
                 result = await model.generateContent(prompt);
-            } catch (apiError: any) {
+            } catch (apiError: unknown) {
                 console.error('Gemini API 에러:', apiError);
 
                 // 구체적인 에러 메시지 처리
-                const errorMessage = apiError?.message || '';
+                const errorMessage = apiError instanceof Error ? apiError.message : '';
 
                 if (errorMessage.includes('quota') || errorMessage.includes('RESOURCE_EXHAUSTED')) {
                     return {

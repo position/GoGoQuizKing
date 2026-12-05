@@ -73,7 +73,7 @@ async function handleTwitter() {
                     <!-- X (Twitter) -->
                     <button class="share-option" @click="handleTwitter">
                         <span class="option-icon twitter-icon">
-                            <q-icon name="fa-brands fa-x-twitter" size="24px" />
+                            <q-icon name="img:/icons/x-twitter.svg" size="24px" />
                         </span>
                         <span class="option-label">X</span>
                     </button>

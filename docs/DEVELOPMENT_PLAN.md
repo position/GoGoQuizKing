@@ -146,6 +146,14 @@
 | 2-5 | 스토어/배틀/미션 핵심 로직 테스트 확대 + E2E 퀴즈 풀이 플로우 | 핵심 경로 커버리지 목표 60%+ |
 | 2-6 | 개인정보/아동 보호 점검(P-11), 문서 정비(P-12) | 약관·방침 검토 완료, README 갱신 |
 
+> **Phase 2 진행 상태 (2026-12-05, 미커밋)**
+> - 2-1 ✅ 뷰포트 확대 허용, QuizPlayer aria(보기 `aria-pressed`, 진행 `role=status`, 아이콘 버튼 라벨), `.sr-only`, `prefers-reduced-motion`, 보기 버튼 최소 높이 48px. ⏳ Lighthouse ≥95 측정은 배포 환경에서 필요.
+> - 2-2 ✅ 아이콘 폰트 3종 → Material Icons 1종(FontAwesome/MDI 제거, Google·X는 SVG), Google Fonts `@import`(렌더 차단) → 비차단 `<link>`, SW 캐시를 공개 스토리지 이미지로 한정하고 기존 `supabase-cache` 삭제. ⏳ LCP Before/After는 실측 필요.
+> - 2-3 ✅ 약관/방침 프리렌더, 개인 화면(battle/admin/play/create/edit/confirm) CSR + `X-Robots-Tag: noindex`, 사이트맵에 ranking/terms/privacy 추가. HTML 캐시(SWR)는 개인정보 혼입 위험으로 적용하지 않음. ⏳ 색인 확인은 Search Console에서.
+> - 2-4 🔶 DB 타입은 이미 `models/database.types.ts` 단일 출처(`types/supabase.d.ts`는 모듈 선언뿐). `any` 정리: 정렬 비교, 에러 catch(`helper/error.ts`), 관리자 이력·공지 목록, 필터 헬퍼, 죽은 코드(`helper/utc-date.ts`) 삭제. 남은 `any`(스토어 RPC 행 매핑, 차트 콜백)와 `nuxt typecheck`, 대형 파일 분리는 미착수(vue-tsc 미설치).
+> - 2-5 🔶 `quiz.store` 테스트 9개 + `getErrorMessage` 4개 추가(총 71개 통과). 배틀/미션 스토어 테스트, E2E 퀴즈 풀이 플로우, 커버리지 60%는 미달성(측정 전).
+> - 2-6 🔶 README 재작성, 패키지명 `gogoquizking`, 락파일은 yarn 기준(`package-lock.json`은 이미 gitignore). ⛔ **P-11 법률 검토는 사람이 해야 함**: `privacy.vue`/`terms.vue`가 14세 미만 동의를 "있는 것으로 간주"한다고 서술 — 개인정보보호법상 법정대리인 동의 확인 수단이 필요하므로 §5-3 정책 결정 후 법무 검토 필요(문구 임의 수정하지 않음).
+
 ### Phase 3 — 기능 확장 (이후, 기획 확정 후)
 - 마스코트·사운드·칭찬 애니메이션 등 게이미피케이션 강화(P-7)
 - 카카오/Apple 로그인(P-10), 친구/학급 단위 대결, 학부모/교사 대시보드

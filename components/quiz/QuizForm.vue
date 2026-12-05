@@ -402,7 +402,7 @@ async function generateWithAI() {
                 icon: 'error',
             });
         }
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('AI 퀴즈 생성 오류:', error);
         $q.notify({
             type: 'negative',

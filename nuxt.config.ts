@@ -17,8 +17,8 @@ export default defineNuxtConfig({
                 lang: 'ko',
             },
             charset: 'utf-8',
-            viewport:
-                'width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no',
+            // 확대/축소 허용 (접근성: 저시력·저학년 사용자)
+            viewport: 'width=device-width, initial-scale=1',
             title: '고고퀴즈킹(GoGo QuizKing) | 실시간 퀴즈 게임 - 상식퀴즈, OX퀴즈, 객관식 퀴즈',
             meta: [
                 {
@@ -103,6 +103,19 @@ export default defineNuxtConfig({
                 {
                     rel: 'dns-prefetch',
                     href: 'https://hangeul.pstatic.net',
+                },
+                // Google Fonts (Fredoka 제목 / Nunito 본문) - @import 대신 비차단 link로 로드
+                { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+                {
+                    rel: 'preconnect',
+                    href: 'https://fonts.gstatic.com',
+                    crossorigin: 'anonymous',
+                },
+                {
+                    rel: 'stylesheet',
+                    href: 'https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Nunito:wght@400;600;700&display=swap',
+                    media: 'print',
+                    onload: "this.media='all'",
                 },
                 // Font loading optimization - print trick for non-blocking
                 {
@@ -204,7 +217,7 @@ export default defineNuxtConfig({
         config: {},
         extras: {
             font: null,
-            fontIcons: ['material-icons', 'fontawesome-v6', 'mdi-v7'],
+            fontIcons: ['material-icons'],
             svgIcons: [],
             animations: [],
         },
@@ -234,17 +247,19 @@ export default defineNuxtConfig({
             // HTML 파일은 precache하지 않음 (SSR 앱이므로)
             globIgnores: ['**/*.html'],
             runtimeCaching: [
+                // 공개 스토리지 이미지만 캐시한다. REST/RPC/auth 응답은 개인 데이터(JWT 포함 요청)를
+                // 포함할 수 있어 SW 캐시에 저장하지 않는다. (기존 'supabase-cache'는 register-sw에서 삭제)
                 {
-                    urlPattern: /^https:\/\/.*\.supabase\.co\/.*/i,
-                    handler: 'NetworkFirst',
+                    urlPattern: /^https:\/\/[^/]+\.supabase\.co\/storage\/v1\/object\/public\/.*/i,
+                    handler: 'StaleWhileRevalidate',
                     options: {
-                        cacheName: 'supabase-cache',
+                        cacheName: 'supabase-public-storage-cache',
                         expiration: {
-                            maxEntries: 100,
-                            maxAgeSeconds: 60 * 60 * 24,
+                            maxEntries: 60,
+                            maxAgeSeconds: 60 * 60 * 24 * 7,
                         },
                         cacheableResponse: {
-                            statuses: [0, 200],
+                            statuses: [200],
                         },
                     },
                 },

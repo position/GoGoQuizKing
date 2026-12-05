@@ -204,6 +204,21 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { useQuasar } from 'quasar';
+import { getErrorMessage } from '~/helper/error';
+
+// /api/quiz/generation-history 응답 행 (quiz_generation_history + quizzes 조인)
+interface GenerationHistoryRow {
+    id?: string;
+    status: string;
+    generated_at: string;
+    template_name?: string | null;
+    quizzes: {
+        id: string;
+        title: string;
+        category: string;
+        difficulty: string;
+    } | null;
+}
 
 type GenerateMode = 'daily' | 'all' | 'single' | 'batch';
 
@@ -217,7 +232,7 @@ const $q = useQuasar();
 
 const generating = ref(false);
 const loading = ref(false);
-const history = ref<any[]>([]);
+const history = ref<GenerationHistoryRow[]>([]);
 
 // Pagination 설정
 const pagination = ref({
@@ -370,10 +385,10 @@ const generateQuiz = async () => {
         } else {
             throw new Error(response.error || '퀴즈 생성에 실패했습니다.');
         }
-    } catch (error: any) {
+    } catch (error: unknown) {
         $q.notify({
             type: 'negative',
-            message: error.message || '퀴즈 생성에 실패했습니다.',
+            message: getErrorMessage(error, '퀴즈 생성에 실패했습니다.'),
             position: 'top',
         });
     } finally {
@@ -397,7 +412,7 @@ const onRequest = async (props: {
             },
         })) as {
             success: boolean;
-            data?: any[];
+            data?: GenerationHistoryRow[];
             pagination?: { total: number; totalPages: number };
             error?: string;
         };

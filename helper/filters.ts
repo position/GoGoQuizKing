@@ -42,10 +42,10 @@ export const Filters = {
         return formattedValue;
     },
 
-    ldt(value: any, format = 'YYYY-MM-DD') {
+    ldt(value: string | number | Date, format = 'YYYY-MM-DD') {
         return dayjs.utc(value).local().format(format);
     },
-    dt(value: any, format = 'YYYY-MM-DD') {
+    dt(value: string | number | Date, format = 'YYYY-MM-DD') {
         return dayjs.utc(value).format(format);
     },
     sdt(date: string, format = 'YYYY-MM-DD HH:mm:ss', timezone: string = null) {
@@ -77,33 +77,6 @@ export const Filters = {
     },
     tableNoFormat: (tableNo: number) => {
         return tableNo ? pad(`${tableNo}`, 3) : '';
-    },
-    dailyAndEventGridFormat: (data: any[]) => {
-        const returnGridData = [];
-        data.forEach((items) => {
-            const gridRowObject = {};
-            const firstStringToUpperCase = (str) => {
-                const firstChar = str.charAt(0);
-                const others = str.slice(1);
-                return firstChar.toUpperCase() + others;
-            };
-
-            const getSpreadObjectRecursion = (gridItem, originKey = '', depth = 0) => {
-                Object.keys(gridItem).forEach((key) => {
-                    const keyName = `${originKey}${depth === 0 ? key : firstStringToUpperCase(key)}`;
-                    if (typeof gridItem[key] !== 'object') {
-                        gridRowObject[keyName] = gridItem[key];
-                    } else {
-                        const nextDepth = depth + 1;
-                        getSpreadObjectRecursion(gridItem[key], keyName, nextDepth);
-                    }
-                });
-            };
-
-            getSpreadObjectRecursion(items);
-            returnGridData.push(gridRowObject);
-        });
-        return returnGridData;
     },
     addSpaceBeforeCapitalLetters: (str) => {
         if (str) {

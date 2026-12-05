@@ -90,7 +90,7 @@ async function loginWithKakao() {
                     :loading="isLoading === 'google'"
                     :disable="!!isLoading"
                 >
-                    <q-icon name="fab fa-google" class="login-icon google-icon" />
+                    <q-icon name="img:/icons/google.svg" class="login-icon google-icon" />
                     Google로 시작하기
                 </q-btn>
 

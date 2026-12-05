@@ -3,9 +3,10 @@ import { onMounted, ref } from 'vue';
 import { ConfirmMessage, ToastMessage } from '~/helper/message';
 import dayjs from 'dayjs';
 import { useAuthStore } from '~/store/auth.store';
+import type { NoticeInfo } from '~/models/notice';
 
 const router = useRouter();
-const noticeList = ref<any[]>([]);
+const noticeList = ref<NoticeInfo[]>([]);
 const isLoadingPage = ref(false);
 const authStore = useAuthStore();
 const supabase = useSupabaseClient();

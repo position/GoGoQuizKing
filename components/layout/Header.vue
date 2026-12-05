@@ -5,7 +5,7 @@
 
             <div @click="goMain" class="brand-container cursor-pointer">
                 <q-avatar size="36px" class="brand-avatar">
-                    <q-icon name="fas fa-crown" size="20px" color="amber" />
+                    <q-icon name="workspace_premium" size="20px" color="amber" />
                 </q-avatar>
                 <span class="brand-title">GOGO! QuizKing</span>
             </div>
