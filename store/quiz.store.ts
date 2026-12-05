@@ -792,6 +792,7 @@ export const useQuizStore = defineStore('quiz', {
                         completedAt: new Date().toISOString(),
                     };
 
+                    // 로컬 저장이 실패해도(용량 초과/시크릿 모드) 온라인이면 바로 서버로 동기화한다.
                     await queueQuizAttempt(attempt);
                     syncStatus = 'pending';
 

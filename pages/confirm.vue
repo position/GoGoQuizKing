@@ -61,7 +61,6 @@ onMounted(async () => {
                                          errorDescription?.includes('duplicate key');
 
             if (isDuplicateKeyError) {
-                console.log('Profile already exists (created by trigger), continuing...');
                 // 에러 파라미터 무시하고 세션 확인으로 진행
             } else {
                 // 다른 에러는 로그인 페이지로 리다이렉트

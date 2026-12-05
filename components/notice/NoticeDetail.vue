@@ -7,6 +7,7 @@ import { useRouter } from '#vue-router';
 import type { NoticeInfo } from '~/models/notice';
 import NoticeCommentList from '~/components/notice/NoticeCommentList.vue';
 import { useAuthStore } from '~/store/auth.store';
+import { sanitizeRichText } from '~/helper/sanitize';
 
 const route = useRoute();
 const router = useRouter();
@@ -14,6 +15,7 @@ const noticeId = Number(route.params.id);
 const noticeForm = reactive({ title: '', body: '' });
 const isLoadingPage = ref(false);
 const noticeDetail = ref<NoticeInfo>({} as NoticeInfo);
+const sanitizedBody = computed(() => sanitizeRichText(noticeDetail.value.body));
 const supabase = useSupabaseClient();
 const authStore = useAuthStore();
 const props = defineProps<{
@@ -138,7 +140,7 @@ async function editNotice() {
                 />
             </template>
             <template v-else>
-                <div v-html="noticeDetail.body" class="description-area"></div>
+                <div v-html="sanitizedBody" class="description-area"></div>
             </template>
         </q-card-section>
         <q-card-actions class="q-pa-md">

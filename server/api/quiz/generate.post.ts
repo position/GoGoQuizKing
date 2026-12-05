@@ -38,7 +38,13 @@ export default defineEventHandler(async (event) => {
 
     try {
         const supabase = getServiceClient();
+        const secret = useRuntimeConfig().quizAutomationSecret as string;
+        if (!secret) {
+            console.error('QUIZ_AUTOMATION_SECRET 이 설정되지 않았습니다.');
+            return { success: false, error: '자동 생성이 설정되지 않았습니다.' };
+        }
         const { data, error } = await supabase.functions.invoke('generate-daily-quiz', {
+            headers: { 'x-automation-secret': secret },
             body: { mode, index: body.index, count: body.count },
         });
 

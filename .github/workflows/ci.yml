@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Unit tests
+        run: yarn test
+
+      - name: Build
+        run: yarn build
+        env:
+          # 빌드 검증용 더미 값 (실제 키 아님)
+          SUPABASE_URL: https://example.supabase.co
+          SUPABASE_KEY: dummy-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: dummy-service-role-key
+          GEMINI_API_KEY: dummy-gemini-key
+          QUIZ_AUTOMATION_SECRET: dummy-secret
+
+      - name: Secrets must not leak into the client bundle
+        run: |
+          if grep -rl "dummy-service-role-key\|dummy-gemini-key\|dummy-secret" .output/public; then
+            echo "::error::Server-only secret found in client bundle"
+            exit 1
+          fi

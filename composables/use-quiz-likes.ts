@@ -80,11 +80,6 @@ export function useQuizLikes(options: UseQuizLikesOptions): UseQuizLikesReturn {
                 throw new Error('로그인이 필요합니다.');
             }
 
-            console.log('좋아요 토글 시작:', {
-                quizId,
-                userId: userData.user.id,
-                isLiked: isLiked.value,
-            });
 
             if (isLiked.value) {
                 // 좋아요 취소
@@ -99,7 +94,6 @@ export function useQuizLikes(options: UseQuizLikesOptions): UseQuizLikesReturn {
                     throw deleteError;
                 }
 
-                console.log('좋아요 취소 성공');
                 isLiked.value = false;
                 likeCount.value = Math.max(0, likeCount.value - 1);
             } else {
@@ -117,7 +111,6 @@ export function useQuizLikes(options: UseQuizLikesOptions): UseQuizLikesReturn {
                     throw insertError;
                 }
 
-                console.log('좋아요 추가 성공:', insertData);
                 isLiked.value = true;
                 likeCount.value = likeCount.value + 1;
             }

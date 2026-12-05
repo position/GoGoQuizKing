@@ -44,7 +44,14 @@ export interface QuizAttemptOutboxItem {
     consecutiveCorrect: number;
     category: string;
     completedAt: string;
+    /** 동기화 실패 횟수 (영구 실패 항목 폐기 판단용) */
+    failedAttempts?: number;
 }
+
+/** 이 횟수만큼 실패한 outbox 항목은 폐기한다. */
+export const MAX_OUTBOX_FAILURES = 10;
+/** 이 기간이 지난 outbox 항목은 폐기한다. (계정 전환 등으로 영구 잔류 방지) */
+export const OUTBOX_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface QuizAttemptSyncResult {
     processed: boolean;
@@ -81,17 +88,21 @@ function openDatabase(): Promise<IDBDatabase> {
     databasePromise = new Promise((resolve, reject) => {
         const request = window.indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
 
-        request.onupgradeneeded = () => {
+        request.onupgradeneeded = (event) => {
             const database = request.result;
-            for (const storeName of Object.values(STORES)) {
-                if (!database.objectStoreNames.contains(storeName)) {
-                    const keyPath =
-                        storeName === STORES.quizLists
-                            ? 'key'
-                            : storeName === STORES.attemptOutbox
-                              ? 'id'
-                              : 'quizId';
-                    database.createObjectStore(storeName, { keyPath });
+            // 스키마 변경 시 DATABASE_VERSION 을 올리고 아래에 `if (oldVersion < N)` 블록을 추가한다.
+            const oldVersion = event.oldVersion;
+            if (oldVersion < 1) {
+                for (const storeName of Object.values(STORES)) {
+                    if (!database.objectStoreNames.contains(storeName)) {
+                        const keyPath =
+                            storeName === STORES.quizLists
+                                ? 'key'
+                                : storeName === STORES.attemptOutbox
+                                  ? 'id'
+                                  : 'quizId';
+                        database.createObjectStore(storeName, { keyPath });
+                    }
                 }
             }
         };
@@ -213,8 +224,29 @@ export async function deleteQuizProgress(quizId: string): Promise<void> {
     }
 }
 
-export async function queueQuizAttempt(item: QuizAttemptOutboxItem): Promise<void> {
-    await putRecord<QuizAttemptOutboxItem>(STORES.attemptOutbox, item);
+/**
+ * 완료 결과를 로컬 outbox에 저장한다.
+ * 시크릿 모드/용량 초과 등으로 저장이 실패해도 throw 하지 않고 false 를 반환해,
+ * 호출자가 온라인이면 곧바로 서버 동기화를 시도할 수 있게 한다.
+ */
+export async function queueQuizAttempt(item: QuizAttemptOutboxItem): Promise<boolean> {
+    try {
+        await putRecord<QuizAttemptOutboxItem>(STORES.attemptOutbox, item);
+        return true;
+    } catch (error) {
+        console.warn('Failed to queue the quiz attempt locally:', error);
+        return false;
+    }
+}
+
+/**
+ * 재시도해도 성공할 수 없는 서버 오류인지 판별한다.
+ * (규칙 위반/잘못된 입력/권한 없음/존재하지 않는 퀴즈 등)
+ */
+export function isPermanentSyncError(error: unknown): boolean {
+    const code = (error as { code?: string } | null)?.code;
+    if (!code) return false;
+    return code === 'P0001' || code === '42501' || code.startsWith('22') || code.startsWith('23');
 }
 
 export async function syncQuizAttempt(
@@ -264,15 +296,34 @@ export function flushQuizAttemptOutbox(
         const attempts = await getAllRecords<QuizAttemptOutboxItem>(STORES.attemptOutbox);
         let syncedCount = 0;
         const newBadges: NewlyEarnedBadge[] = [];
+        const now = Date.now();
 
         for (const attempt of attempts) {
+            // 너무 오래된 항목은 계정과 무관하게 폐기
+            const age = now - new Date(attempt.completedAt).getTime();
+            if (Number.isFinite(age) && age > OUTBOX_MAX_AGE_MS) {
+                await deleteRecord(STORES.attemptOutbox, attempt.id).catch(() => undefined);
+                continue;
+            }
+            // 다른 계정 항목은 해당 계정으로 로그인했을 때 처리
             if (attempt.userId !== userId) continue;
+
             try {
                 const result = await syncQuizAttempt(supabase, attempt);
                 newBadges.push(...result.newBadges);
                 syncedCount++;
             } catch (error) {
-                console.warn(`Failed to sync queued quiz attempt ${attempt.id}:`, error);
+                const failedAttempts = (attempt.failedAttempts ?? 0) + 1;
+                if (isPermanentSyncError(error) || failedAttempts >= MAX_OUTBOX_FAILURES) {
+                    console.warn(`Dropping unsyncable quiz attempt ${attempt.id}:`, error);
+                    await deleteRecord(STORES.attemptOutbox, attempt.id).catch(() => undefined);
+                } else {
+                    console.warn(`Failed to sync queued quiz attempt ${attempt.id}:`, error);
+                    await putRecord<QuizAttemptOutboxItem>(STORES.attemptOutbox, {
+                        ...attempt,
+                        failedAttempts,
+                    }).catch(() => undefined);
+                }
             }
         }
 

@@ -44,6 +44,13 @@ The database is named `gogoquizking-local`. Schema changes must increment `DATAB
 - A client-generated attempt UUID is the idempotency key.
 - The outbox item is deleted only after `sync_quiz_attempt` succeeds.
 - Supabase calculates and commits rewards. IndexedDB values never grant points or ranking credit.
+- The server re-grades `p_answers` against `quiz_questions` (migration 026). Client `score` and
+  `consecutive_correct` are ignored. Points/badges/missions are granted once per user per quiz per day (KST),
+  and zero-score attempts are recorded without rewards.
+- Outbox items are dropped when the server rejects them permanently (`P0001`, `42501`, `22xxx`, `23xxx`),
+  after 10 failed attempts, or after 30 days. Items of other accounts are kept until that account signs in.
+- If IndexedDB is unavailable, `queueQuizAttempt` returns `false` and the completion is still synced
+  immediately when online.
 
 ## Deployment
 

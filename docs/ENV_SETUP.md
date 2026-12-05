@@ -14,6 +14,7 @@ SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_KEY=your-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 GEMINI_API_KEY=your-gemini-api-key
+QUIZ_AUTOMATION_SECRET=long-random-string
 
 > ⚠️ `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`는 **서버 전용**입니다. `NUXT_PUBLIC_` 접두사를 붙이거나
 > `runtimeConfig.public`에 넣으면 브라우저에 노출됩니다. (Vercel에 `NUXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY`가
@@ -26,6 +27,12 @@ Supabase Dashboard > Edge Functions > Settings에서:
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 GEMINI_API_KEY=your-gemini-api-key
+QUIZ_AUTOMATION_SECRET=long-random-string   # Vercel 의 값과 동일해야 함
+ALERT_WEBHOOK_URL=https://hooks.slack.com/services/...   # (선택) 생성 실패 알림, Slack incoming webhook 호환
+
+`QUIZ_AUTOMATION_SECRET`이 없으면 Edge Function은 503, 틀리면 401을 반환합니다.
+같은 값을 `quiz_automation_settings`의 `automation_secret`에도 등록해야 pg_cron 호출이 동작합니다
+(`supabase/migrations/027_secure_quiz_automation.sql` 상단 적용 순서 참고).
 
 ## pg_cron 설정
 

@@ -1596,6 +1596,39 @@ async function createQuizFromTemplate(
     };
 }
 
+/** 상수 시간 문자열 비교 (타이밍 공격 방지) */
+function safeEqual(a: string, b: string): boolean {
+    const enc = new TextEncoder();
+    const x = enc.encode(a);
+    const y = enc.encode(b);
+    let diff = x.length ^ y.length;
+    const len = Math.max(x.length, y.length);
+    for (let i = 0; i < len; i++) {
+        diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+    }
+    return diff === 0;
+}
+
+/**
+ * 실패 알림 (선택). ALERT_WEBHOOK_URL 이 설정된 경우 Slack incoming webhook 호환 JSON({ text })을 전송한다.
+ * 알림 실패가 본 처리에 영향을 주지 않도록 모든 오류를 삼킨다.
+ */
+async function notifyFailure(mode: string, message: string): Promise<void> {
+    const url = Deno.env.get('ALERT_WEBHOOK_URL');
+    if (!url) return;
+    try {
+        await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                text: `🚨 [GoGoQuizKing] 퀴즈 자동 생성 실패 (mode=${mode})\n${message.slice(0, 500)}`,
+            }),
+        });
+    } catch (e) {
+        console.error('실패 알림 전송 오류:', e instanceof Error ? e.message : e);
+    }
+}
+
 /**
  * 퀴즈 생성 Edge Function
  *
@@ -1612,19 +1645,31 @@ async function createQuizFromTemplate(
  * { "mode": "batch", "count": 5 }
  */
 Deno.serve(async (req: Request) => {
+    let mode = 'daily';
     try {
-        // CORS 헤더
-        const corsHeaders = {
-            'Access-Control-Allow-Origin': '*',
-            'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-        };
-
+        // 서버 간 호출 전용: 브라우저 CORS 는 허용하지 않는다.
         if (req.method === 'OPTIONS') {
-            return new Response('ok', { headers: corsHeaders });
+            return new Response(null, { status: 405 });
+        }
+
+        // 호출자 인증: anon key 는 공개 값이므로 별도의 공유 시크릿으로 보호한다.
+        const expectedSecret = Deno.env.get('QUIZ_AUTOMATION_SECRET');
+        if (!expectedSecret) {
+            console.error('QUIZ_AUTOMATION_SECRET 환경 변수가 설정되지 않았습니다.');
+            return new Response(JSON.stringify({ success: false, error: 'Not configured' }), {
+                headers: { 'Content-Type': 'application/json' },
+                status: 503,
+            });
+        }
+        const providedSecret = req.headers.get('x-automation-secret') ?? '';
+        if (!safeEqual(providedSecret, expectedSecret)) {
+            return new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), {
+                headers: { 'Content-Type': 'application/json' },
+                status: 401,
+            });
         }
 
         // 요청 본문 파싱
-        let mode = 'daily';
         let templateIndex: number | undefined;
         let batchCount: number | undefined;
 
@@ -1743,7 +1788,7 @@ Deno.serve(async (req: Request) => {
                         : `${results.length}개의 퀴즈가 성공적으로 생성되었습니다!`,
             }),
             {
-                headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json' },
                 status: 200,
             },
         );
@@ -1756,6 +1801,7 @@ Deno.serve(async (req: Request) => {
             error instanceof Error
                 ? maskSensitiveProviderText(error.message)
                 : '알 수 없는 오류가 발생했습니다.';
+        await notifyFailure(mode, errorMessage);
         return new Response(
             JSON.stringify({
                 success: false,

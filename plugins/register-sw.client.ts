@@ -5,13 +5,4 @@
  */
 export default defineNuxtPlugin(() => {
     if (typeof window === 'undefined') return;
-
-    // PWA 설치 이벤트 감지
-    window.addEventListener('beforeinstallprompt', () => {
-        console.log('PWA 설치 가능!');
-    });
-
-    window.addEventListener('appinstalled', () => {
-        console.log('PWA가 설치되었습니다!');
-    });
 });
